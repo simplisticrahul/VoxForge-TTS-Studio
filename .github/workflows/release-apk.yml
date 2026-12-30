@@ -1,0 +1,79 @@
+name: Build & Publish Android Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 35 & Build Tools
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.8"
+
+      - name: Write local.properties
+        working-directory: android
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Run Unit Tests & Assemble Debug APK
+        working-directory: android
+        run: gradle testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Stage Release Assets
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/VoxForge-Studio-${TAG}-debug.apk"
+          cp studio/schemas/narration.schema.json release-assets/narration.schema.json
+          cp studio/schemas/llm_system_prompt.md release-assets/llm_system_prompt.md
+          ls -lh release-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: VoxForge TTS Studio ${{ inputs.tag || github.ref_name }} (Android APK + Web Studio)
+          generate_release_notes: false
+          body: |
+            ## VoxForge TTS Studio ${{ inputs.tag || github.ref_name }}
+
+            Universal, JSON-driven expressive TTS audio generator with multi-engine support, 18 emotional expression presets, pitch/formant shifting, dynamic contours, speed variation, procedural ambience with sidechain ducking, and synced subtitles.
+
+            ### Release Assets
+            - **`VoxForge-Studio-${{ inputs.tag || github.ref_name }}-debug.apk`** — Native Kotlin + Jetpack Compose Android app (`minSdk 24` / Android 7.0+, `targetSdk 35`).
+            - **`narration.schema.json`** — Canonical JSON Schema (Draft 2020-12) for structured LLM narration scripts.
+            - **`llm_system_prompt.md`** — Copy-paste system prompt for ChatGPT, Claude, Gemini, Llama, or any AI.
+
+            ### Highlights
+            - **Android App (`android/`)**: Any installed on-device Android TTS engine offline (Google, Samsung, eSpeak-NG, Sherpa-ONNX, etc.) + OpenAI, ElevenLabs, Azure SSML, Google Cloud, Custom HTTP REST, and optional Remote VoxForge Server mode; pure-Kotlin WSOLA pitch/speed/contour DSP, 18 expression presets, whisper/radio/phone FX, reverb, ducked ambience beds, waveform player, and `FileProvider` WAV + SRT sharing.
+            - **Web Studio & CLI (`studio/`)**: Kokoro-82M v1.0 local neural TTS (54 voices + voice blending), Edge Neural TTS (309 voices), eSpeak-NG, Piper, OpenAI, ElevenLabs, Azure, Google, Chatterbox/XTTS, and Custom HTTP adapters with Rubberband R3 (`-3 -F`), EBU R128 loudness mastering, WAV/MP3/FLAC/OGG, and SRT/VTT subtitles.
+          files: |
+            release-assets/*
