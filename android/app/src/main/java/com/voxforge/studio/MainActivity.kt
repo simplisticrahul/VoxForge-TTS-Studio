@@ -9,8 +9,8 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,12 +23,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,12 +62,15 @@ import com.voxforge.studio.model.NarrationSegment
 import com.voxforge.studio.model.RenderedExport
 import com.voxforge.studio.model.SampleTemplates
 import com.voxforge.studio.model.ScriptParser
-import com.voxforge.studio.ui.EnginesScreen
-import com.voxforge.studio.ui.ExportsScreen
-import com.voxforge.studio.ui.PromptScreen
-import com.voxforge.studio.ui.StudioScreen
+import com.voxforge.studio.ui.AiPromptScreen
+import com.voxforge.studio.ui.CleanTextField
+import com.voxforge.studio.ui.CreateScreen
+import com.voxforge.studio.ui.LineEditorSheet
+import com.voxforge.studio.ui.SavedScreen
+import com.voxforge.studio.ui.VoicesScreen
 import com.voxforge.studio.ui.VoxColors
 import com.voxforge.studio.ui.VoxForgeTheme
+import com.voxforge.studio.ui.VoxIcons
 import com.voxforge.studio.ui.WaveformBar
 import com.voxforge.studio.ui.formatSec
 import kotlinx.coroutines.delay
@@ -81,15 +93,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             VoxForgeTheme {
                 val scope = rememberCoroutineScope()
-                var activeTab by remember { mutableStateOf("studio") }
+                var activeTab by remember { mutableStateOf("create") }
                 var engineConfig by remember { mutableStateOf(store.loadConfig()) }
                 var exports by remember { mutableStateOf(store.loadExports()) }
 
-                val initialTemplate = SampleTemplates.ALL.first()
-                var rawJson by remember { mutableStateOf(initialTemplate.json) }
-                var script by remember { mutableStateOf(ScriptParser.parseAndRepair(initialTemplate.json).script) }
-                var statusMsg by remember { mutableStateOf("Ready — ${script.segments.size} lines loaded.") }
-                var statusErr by remember { mutableStateOf(false) }
+                var script by remember { mutableStateOf(SampleTemplates.ALL.first().script) }
+                var editingIndex by remember { mutableIntStateOf(-1) }
+                var showPasteDialog by remember { mutableStateOf(false) }
+                var pasteDraft by remember { mutableStateOf("") }
 
                 var isRendering by remember { mutableStateOf(false) }
                 var renderProgress by remember { mutableStateOf("") }
@@ -122,8 +133,19 @@ class MainActivity : ComponentActivity() {
                         isPlaying = true
                         playProgress = 0f
                     } catch (e: Exception) {
-                        toast("Playback failed: ${e.message}")
+                        toast("Couldn't play audio: ${e.message}")
                     }
+                }
+
+                fun importTextOrJson(raw: String): Boolean = runCatching {
+                    val res = ScriptParser.parseAndRepair(raw)
+                    script = res.script
+                    activeTab = "create"
+                    toast("Loaded ${res.script.segments.size} line${if (res.script.segments.size == 1) "" else "s"}!")
+                    true
+                }.getOrElse { exc ->
+                    toast(exc.message ?: "Could not read that text.")
+                    false
                 }
 
                 LaunchedEffect(Unit) {
@@ -148,143 +170,208 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                fun validateCurrent(): Boolean = runCatching {
-                    val res = ScriptParser.parseAndRepair(rawJson)
-                    script = res.script
-                    rawJson = ScriptParser.toJson(res.script)
-                    statusErr = false
-                    statusMsg = if (res.warnings.isNotEmpty()) {
-                        "Auto-repaired ${res.warnings.size} quirk(s): ${res.warnings.first()}"
-                    } else {
-                        "Valid JSON · ${res.script.segments.size} line(s)"
-                    }
-                    true
-                }.getOrElse { exc ->
-                    statusErr = true
-                    statusMsg = "Invalid JSON: ${exc.message}"
-                    toast(statusMsg)
-                    false
+                if (editingIndex in script.segments.indices) {
+                    LineEditorSheet(
+                        segment = script.segments[editingIndex],
+                        onDismiss = { editingIndex = -1 },
+                        onSave = { updated ->
+                            val list = script.segments.toMutableList()
+                            list[editingIndex] = updated
+                            script = script.copy(segments = list)
+                            editingIndex = -1
+                        },
+                        onTestLine = { draft ->
+                            if (!isRendering) {
+                                scope.launch {
+                                    isRendering = true
+                                    renderProgress = "Testing line…"
+                                    runCatching { renderer.previewSegment(script, draft, engineConfig) }
+                                        .onSuccess { res -> playExport(res.export, res.waveform) }
+                                        .onFailure { toast("Preview failed: ${it.message}") }
+                                    isRendering = false
+                                }
+                            }
+                        },
+                    )
+                }
+
+                if (showPasteDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showPasteDialog = false },
+                        containerColor = VoxColors.Card,
+                        title = { Text("Paste AI Script", fontWeight = FontWeight.Bold, color = VoxColors.Text) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Paste the JSON reply from ChatGPT, Gemini, or Claude — or even plain lines like \"Maya: Hello!\"",
+                                    fontSize = 13.sp,
+                                    color = VoxColors.Subtext,
+                                )
+                                CleanTextField(
+                                    label = "",
+                                    value = pasteDraft,
+                                    onValueChange = { pasteDraft = it },
+                                    singleLine = false,
+                                    minLines = 5,
+                                    placeholder = "{ \"title\": \"...\", \"lines\": [ ... ] }",
+                                )
+                                TextButton(
+                                    onClick = {
+                                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        val clip = cm.primaryClip?.getItemAt(0)?.text?.toString()
+                                        if (!clip.isNullOrBlank()) pasteDraft = clip
+                                        else toast("Clipboard is empty.")
+                                    },
+                                ) {
+                                    Text("Paste from clipboard", color = VoxColors.Primary, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    if (importTextOrJson(pasteDraft)) {
+                                        pasteDraft = ""
+                                        showPasteDialog = false
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = VoxColors.Primary, contentColor = Color.White),
+                            ) { Text("Load Script") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showPasteDialog = false }) {
+                                Text("Cancel", color = VoxColors.Subtext)
+                            }
+                        },
+                    )
                 }
 
                 Scaffold(
-                    containerColor = VoxColors.Chassis,
+                    containerColor = VoxColors.Bg,
                     topBar = {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(VoxColors.Surface)
-                                .border(width = 1.dp, color = VoxColors.Border)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text("VoxForge Studio", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = VoxColors.TextPrimary)
-                                Text("JSON-Driven Expressive TTS", fontSize = 11.sp, color = VoxColors.TextMuted)
-                            }
-                            Text(
-                                "${deviceVoices.size} device voices",
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = VoxColors.Amber,
-                            )
-                        }
-                    },
-                    bottomBar = {
-                        Column(modifier = Modifier.fillMaxWidth().background(VoxColors.Surface)) {
-                            // Persistent mini transport dock
-                            activeExport?.let { exp ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(1.dp, VoxColors.BorderStrong)
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(CircleShape)
-                                                .background(VoxColors.Amber)
-                                                .clickable {
-                                                    val mp = mediaPlayer
-                                                    if (mp == null) playExport(exp)
-                                                    else if (mp.isPlaying) { mp.pause(); isPlaying = false }
-                                                    else { mp.start(); isPlaying = true }
-                                                },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(if (isPlaying) "❚❚" else "▶", color = Color(0xFF15120D), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(exp.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(
-                                                "${formatSec(playProgress * exp.durationSec)} / ${formatSec(exp.durationSec)}",
-                                                fontSize = 10.5.sp,
-                                                fontFamily = FontFamily.Monospace,
-                                                color = VoxColors.TextSecondary,
-                                            )
-                                        }
-                                        Text(
-                                            "Share",
-                                            fontSize = 11.5.sp,
-                                            color = VoxColors.Amber,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.clickable { shareFile(exp.wavPath, "audio/wav") }.padding(6.dp),
-                                        )
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    WaveformBar(
-                                        peaks = activeWaveform,
-                                        progress = playProgress,
-                                        onSeek = { frac ->
-                                            mediaPlayer?.let { mp ->
-                                                if (mp.duration > 0) {
-                                                    mp.seekTo((frac * mp.duration).toInt())
-                                                    playProgress = frac
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-
-                            // 4-tab Bottom Nav
+                        Surface(color = VoxColors.Card, shadowElevation = 0.5.dp) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(56.dp)
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(VoxColors.Primary),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(VoxIcons.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    }
+                                    Text("VoxForge", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = VoxColors.Text)
+                                }
+                                Text(
+                                    if (deviceVoices.isEmpty()) "Offline Ready" else "${deviceVoices.size} voices",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = VoxColors.Green,
+                                )
+                            }
+                        }
+                    },
+                    bottomBar = {
+                        Column(modifier = Modifier.fillMaxWidth().background(VoxColors.Card)) {
+                            // Clean floating player bar
+                            activeExport?.let { exp ->
+                                Surface(
+                                    color = VoxColors.Card,
+                                    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                                    border = BorderStroke(1.dp, VoxColors.Border),
+                                    shadowElevation = 4.dp,
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(CircleShape)
+                                                    .background(VoxColors.Primary)
+                                                    .clickable {
+                                                        val mp = mediaPlayer
+                                                        if (mp == null) playExport(exp)
+                                                        else if (mp.isPlaying) { mp.pause(); isPlaying = false }
+                                                        else { mp.start(); isPlaying = true }
+                                                    },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    if (isPlaying) VoxIcons.Pause else VoxIcons.Play,
+                                                    contentDescription = "Play or pause",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(exp.title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text("${formatSec(playProgress * exp.durationSec)} / ${formatSec(exp.durationSec)}", fontSize = 11.5.sp, color = VoxColors.Muted)
+                                            }
+                                            IconButton(onClick = { shareFile(exp.wavPath, "audio/wav") }) {
+                                                Icon(VoxIcons.Share, contentDescription = "Share audio", tint = VoxColors.Primary, modifier = Modifier.size(19.dp))
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        WaveformBar(
+                                            peaks = activeWaveform,
+                                            progress = playProgress,
+                                            onSeek = { frac ->
+                                                mediaPlayer?.let { mp ->
+                                                    if (mp.duration > 0) {
+                                                        mp.seekTo((frac * mp.duration).toInt())
+                                                        playProgress = frac
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            } ?: HorizontalDivider(color = VoxColors.Border)
+
+                            // Clean 4-tab icon bottom bar
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(64.dp)
                                     .padding(horizontal = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceAround,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 listOf(
-                                    "studio" to "Studio",
-                                    "prompt" to "LLM Prompt",
-                                    "engines" to "Engines",
-                                    "exports" to "Exports (${exports.size})",
-                                ).forEach { (id, label) ->
-                                    val sel = activeTab == id
+                                    Triple("create", "Create", VoxIcons.Create),
+                                    Triple("prompt", "AI Prompt", VoxIcons.Spark),
+                                    Triple("saved", "Saved", VoxIcons.Folder),
+                                    Triple("voices", "Voices", VoxIcons.Mic),
+                                ).forEach { (id, label, icon) ->
+                                    val selected = activeTab == id
+                                    val tint = if (selected) VoxColors.Primary else VoxColors.Muted
                                     Column(
                                         modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
                                             .clickable { activeTab = id }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                            .padding(horizontal = 16.dp, vertical = 6.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = if (sel) 22.dp else 0.dp, height = 2.dp)
-                                                .background(VoxColors.Amber),
-                                        )
-                                        Spacer(Modifier.height(4.dp))
+                                        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
                                         Text(
                                             label,
                                             fontSize = 11.5.sp,
-                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (sel) VoxColors.Amber else VoxColors.TextSecondary,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = tint,
                                         )
                                     }
                                 }
@@ -294,157 +381,127 @@ class MainActivity : ComponentActivity() {
                 ) { padding ->
                     Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                         when (activeTab) {
-                            "studio" -> StudioScreen(
-                                rawJson = rawJson,
+                            "create" -> CreateScreen(
                                 script = script,
-                                statusMessage = statusMsg,
-                                statusIsError = statusErr,
                                 isRendering = isRendering,
                                 renderProgress = renderProgress,
-                                hasVoxForgeServer = engineConfig.voxforgeServerUrl.isNotBlank(),
-                                onRawJsonChange = { rawJson = it },
-                                onValidateAndRepair = { validateCurrent() },
-                                onLoadTemplate = { tmpl ->
-                                    rawJson = tmpl.json
-                                    validateCurrent()
+                                hasRemoteServer = engineConfig.voxforgeServerUrl.isNotBlank(),
+                                onLoadSample = { tmpl ->
+                                    script = tmpl.script
                                     toast("Loaded ${tmpl.title}")
                                 },
-                                onUpdateScript = { updated ->
-                                    script = updated
-                                    rawJson = ScriptParser.toJson(updated)
-                                    statusErr = false
-                                    statusMsg = "Updated · ${updated.segments.size} line(s)"
-                                },
-                                onPreviewSegment = { seg: NarrationSegment ->
+                                onEditLine = { idx -> editingIndex = idx },
+                                onPreviewLine = { seg ->
                                     if (!isRendering) {
                                         scope.launch {
                                             isRendering = true
-                                            renderProgress = "Auditioning ${seg.expression}…"
+                                            renderProgress = "Testing line…"
                                             runCatching { renderer.previewSegment(script, seg, engineConfig) }
-                                                .onSuccess { res ->
-                                                    playExport(res.export, res.waveform)
-                                                    statusErr = false
-                                                    statusMsg = "Preview ready (${formatSec(res.export.durationSec)})"
-                                                }
-                                                .onFailure { exc ->
-                                                    statusErr = true
-                                                    statusMsg = "Preview failed: ${exc.message}"
-                                                    toast(statusMsg)
-                                                }
+                                                .onSuccess { res -> playExport(res.export, res.waveform) }
+                                                .onFailure { toast("Preview failed: ${it.message}") }
                                             isRendering = false
                                         }
                                     }
                                 },
-                                onRenderLocal = {
-                                    if (!validateCurrent()) return@StudioScreen
+                                onDeleteLine = { idx ->
+                                    if (script.segments.size <= 1) {
+                                        toast("Keep at least 1 line.")
+                                    } else {
+                                        val list = script.segments.toMutableList().also { it.removeAt(idx) }
+                                        script = script.copy(segments = list)
+                                    }
+                                },
+                                onAddLine = {
+                                    val newLine = NarrationSegment(
+                                        id = "l${script.segments.size + 1}",
+                                        speaker = script.cast.keys.firstOrNull() ?: "Narrator",
+                                        text = "New line — tap to edit.",
+                                        expression = "storyteller",
+                                    )
+                                    script = script.copy(segments = script.segments + newLine)
+                                    editingIndex = script.segments.lastIndex
+                                },
+                                onOpenPasteDialog = {
+                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    pasteDraft = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                                    showPasteDialog = true
+                                },
+                                onChangeTitle = { script = script.copy(title = it) },
+                                onChangeBackground = { bg -> script = script.copy(ambience = script.ambience.copy(preset = bg)) },
+                                onGenerate = {
                                     scope.launch {
                                         isRendering = true
-                                        renderProgress = "Starting synthesis…"
+                                        renderProgress = "Starting…"
                                         runCatching {
                                             renderer.renderScript(script, engineConfig) { idx, total, msg ->
-                                                renderProgress = "[$idx/$total] $msg"
+                                                renderProgress = "Generating line $idx of $total…"
                                             }
                                         }.onSuccess { res ->
                                             val updated = listOf(res.export) + exports
                                             exports = updated
                                             store.saveExports(updated)
                                             playExport(res.export, res.waveform)
-                                            statusErr = false
-                                            statusMsg = "Rendered ${formatSec(res.export.durationSec)}" +
-                                                if (res.warnings.isNotEmpty()) " (${res.warnings.size} notice)" else ""
-                                            toast("Render complete!")
+                                            toast("Audio ready!")
                                         }.onFailure { exc ->
-                                            statusErr = true
-                                            statusMsg = "Render error: ${exc.message}"
-                                            toast(statusMsg)
+                                            toast("Error: ${exc.message}")
                                         }
                                         isRendering = false
                                     }
                                 },
-                                onRenderRemoteServer = {
-                                    if (!validateCurrent()) return@StudioScreen
+                                onGenerateOnServer = {
                                     scope.launch {
                                         isRendering = true
-                                        renderProgress = "Rendering on VoxForge Server…"
+                                        renderProgress = "Sending to PC server…"
                                         runCatching {
-                                            val (bytes, srt) = CloudAndCustomTtsClient.renderViaVoxForgeServer(rawJson, engineConfig.voxforgeServerUrl)
+                                            val jsonStr = ScriptParser.toSimpleJson(script)
+                                            val (bytes, srt) = CloudAndCustomTtsClient.renderViaVoxForgeServer(jsonStr, engineConfig.voxforgeServerUrl)
                                             val dir = File(filesDir, "exports").apply { mkdirs() }
                                             val id = UUID.randomUUID().toString().take(8)
                                             val wavFile = File(dir, "server_$id.wav").also { it.writeBytes(bytes) }
                                             val srtFile = srt?.let { File(dir, "server_$id.srt").also { f -> f.writeText(it) } }
-                                            RenderedExport(id, "${script.title} (Server)", wavFile.absolutePath, srtFile?.absolutePath, 0f, script.segments.size, System.currentTimeMillis())
+                                            RenderedExport(id, script.title, wavFile.absolutePath, srtFile?.absolutePath, 0f, script.segments.size, System.currentTimeMillis())
                                         }.onSuccess { exp ->
                                             val updated = listOf(exp) + exports
                                             exports = updated
                                             store.saveExports(updated)
                                             playExport(exp)
-                                            statusErr = false
-                                            statusMsg = "Server render complete!"
-                                        }.onFailure { exc ->
-                                            statusErr = true
-                                            statusMsg = "Server error: ${exc.message}"
-                                            toast(statusMsg)
-                                        }
+                                            toast("Server audio ready!")
+                                        }.onFailure { toast("Server error: ${it.message}") }
                                         isRendering = false
                                     }
                                 },
-                                onPasteFromClipboard = {
-                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = cm.primaryClip?.getItemAt(0)?.text?.toString()
-                                    if (!clip.isNullOrBlank()) {
-                                        rawJson = clip
-                                        validateCurrent()
-                                    } else {
-                                        toast("Clipboard is empty.")
-                                    }
-                                },
-                                onCopyJson = {
-                                    copyToClipboard("VoxForge JSON", rawJson)
-                                    toast("Copied JSON to clipboard.")
-                                },
                             )
 
-                            "prompt" -> PromptScreen(
+                            "prompt" -> AiPromptScreen(
                                 onCopyPrompt = { text ->
-                                    copyToClipboard("VoxForge LLM Prompt", text)
-                                    toast("Prompt copied! Paste into ChatGPT, Claude, or Gemini.")
+                                    copyToClipboard("VoxForge AI Prompt", text)
+                                    toast("Copied! Paste into ChatGPT, Gemini, or Claude.")
                                 },
-                                onPasteJsonIntoStudio = {
+                                onPasteReply = {
                                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     val clip = cm.primaryClip?.getItemAt(0)?.text?.toString()
                                     if (!clip.isNullOrBlank()) {
-                                        rawJson = clip
-                                        validateCurrent()
-                                        activeTab = "studio"
+                                        importTextOrJson(clip)
                                     } else {
-                                        toast("Copy the LLM's JSON reply first.")
+                                        showPasteDialog = true
                                     }
                                 },
                             )
 
-                            "engines" -> EnginesScreen(
-                                config = engineConfig,
-                                installedEngines = installedEngines,
-                                deviceVoices = deviceVoices,
-                                onSaveConfig = { cfg ->
-                                    engineConfig = cfg
-                                    store.saveConfig(cfg)
-                                    toast("Engine settings saved.")
-                                },
-                                onRefreshDeviceVoices = { pkg ->
-                                    scope.launch {
-                                        installedEngines = androidTts.listInstalledEngines()
-                                        deviceVoices = androidTts.listVoices(pkg)
-                                        toast("Found ${deviceVoices.size} voice(s).")
-                                    }
-                                },
-                            )
-
-                            "exports" -> ExportsScreen(
+                            "saved" -> SavedScreen(
                                 exports = exports,
-                                activeExportId = activeExport?.id,
-                                onPlay = { exp -> playExport(exp) },
-                                onShareAudio = { exp -> shareFile(exp.wavPath, "audio/wav") },
+                                activeId = activeExport?.id,
+                                isPlaying = isPlaying,
+                                onPlay = { exp ->
+                                    if (activeExport?.id == exp.id && mediaPlayer != null) {
+                                        val mp = mediaPlayer!!
+                                        if (mp.isPlaying) { mp.pause(); isPlaying = false }
+                                        else { mp.start(); isPlaying = true }
+                                    } else {
+                                        playExport(exp)
+                                    }
+                                },
+                                onShareWav = { exp -> shareFile(exp.wavPath, "audio/wav") },
                                 onShareSrt = { exp -> exp.srtPath?.let { shareFile(it, "text/plain") } },
                                 onDelete = { exp ->
                                     File(exp.wavPath).delete()
@@ -457,6 +514,24 @@ class MainActivity : ComponentActivity() {
                                         mediaPlayer = null
                                         activeExport = null
                                         isPlaying = false
+                                    }
+                                },
+                            )
+
+                            "voices" -> VoicesScreen(
+                                config = engineConfig,
+                                installedEngines = installedEngines,
+                                deviceVoices = deviceVoices,
+                                onSave = { cfg ->
+                                    engineConfig = cfg
+                                    store.saveConfig(cfg)
+                                    toast("Saved!")
+                                },
+                                onRefresh = { pkg ->
+                                    scope.launch {
+                                        installedEngines = androidTts.listInstalledEngines()
+                                        deviceVoices = androidTts.listVoices(pkg)
+                                        toast("Found ${deviceVoices.size} voice(s)")
                                     }
                                 },
                             )
@@ -484,7 +559,7 @@ class MainActivity : ComponentActivity() {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(intent, "Share VoxForge export"))
+        startActivity(Intent.createChooser(intent, "Share audio"))
     }
 
     override fun onDestroy() {

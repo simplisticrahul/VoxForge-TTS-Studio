@@ -7,26 +7,35 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,420 +60,630 @@ import com.voxforge.studio.model.NarrationSegment
 import com.voxforge.studio.model.RenderedExport
 import com.voxforge.studio.model.SampleTemplates
 
+private val BG_OPTIONS = listOf(
+    "none" to "None",
+    "rain" to "Rain",
+    "warm_room" to "Room",
+    "cinematic_drone" to "Drone",
+    "wind" to "Wind",
+)
+
+private val FX_OPTIONS = listOf(
+    "none" to "None",
+    "room" to "Room",
+    "hall" to "Hall",
+    "phone" to "Phone",
+    "radio" to "Radio",
+    "soft_breath" to "Breath",
+)
+
 @Composable
-fun StudioScreen(
-    rawJson: String,
+fun CreateScreen(
     script: NarrationScript,
-    statusMessage: String,
-    statusIsError: Boolean,
     isRendering: Boolean,
     renderProgress: String,
-    hasVoxForgeServer: Boolean,
-    onRawJsonChange: (String) -> Unit,
-    onValidateAndRepair: () -> Unit,
-    onLoadTemplate: (SampleTemplates.Template) -> Unit,
-    onUpdateScript: (NarrationScript) -> Unit,
-    onPreviewSegment: (NarrationSegment) -> Unit,
-    onRenderLocal: () -> Unit,
-    onRenderRemoteServer: () -> Unit,
-    onPasteFromClipboard: () -> Unit,
-    onCopyJson: () -> Unit,
+    hasRemoteServer: Boolean,
+    onLoadSample: (SampleTemplates.Template) -> Unit,
+    onEditLine: (Int) -> Unit,
+    onPreviewLine: (NarrationSegment) -> Unit,
+    onDeleteLine: (Int) -> Unit,
+    onAddLine: () -> Unit,
+    onOpenPasteDialog: () -> Unit,
+    onChangeTitle: (String) -> Unit,
+    onChangeBackground: (String) -> Unit,
+    onGenerate: () -> Unit,
+    onGenerateOnServer: () -> Unit,
 ) {
-    var mode by remember { mutableStateOf("timeline") } // "timeline" | "json" | "master"
-    var expandedIdx by remember { mutableStateOf(0) }
-
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        // Template strip
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(VoxColors.Bg)
+            .padding(horizontal = 16.dp),
+    ) {
+        // Quick action pills
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(top = 8.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Templates:", fontSize = 11.sp, color = VoxColors.TextMuted)
-            SampleTemplates.ALL.forEach { t ->
-                PillChip(label = t.title, selected = false, onClick = { onLoadTemplate(t) })
-            }
-        }
-
-        // Mode switcher
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(VoxColors.Input, RoundedCornerShape(8.dp))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            listOf("timeline" to "Timeline (${script.segments.size})", "json" to "JSON Prompt", "master" to "Ambience")
-                .forEach { (id, label) ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(
-                                if (mode == id) VoxColors.Elevated else Color.Transparent,
-                                RoundedCornerShape(6.dp),
-                            )
-                            .clickable { mode = id }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            label,
-                            fontSize = 12.sp,
-                            fontWeight = if (mode == id) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (mode == id) VoxColors.TextPrimary else VoxColors.TextSecondary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        // Compact status banner
-        Text(
-            text = statusMessage,
-            fontSize = 11.sp,
-            color = if (statusIsError) VoxColors.Danger else VoxColors.Ready,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
-        )
-
-        if (isRendering) {
-            Spacer(Modifier.height(4.dp))
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().height(3.dp),
-                color = VoxColors.Amber,
-                trackColor = VoxColors.Elevated,
-            )
-            Text(renderProgress, fontSize = 11.sp, color = VoxColors.Amber, modifier = Modifier.padding(top = 3.dp))
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        // Main pane
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (mode) {
-                "json" -> Column(modifier = Modifier.fillMaxSize()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                        PillChip("Paste LLM JSON", selected = false, onClick = onPasteFromClipboard)
-                        PillChip("Validate & Repair", selected = true, onClick = onValidateAndRepair)
-                        PillChip("Copy JSON", selected = false, onClick = onCopyJson)
-                    }
-                    DarkField(
-                        label = "LLM Narration JSON (markdown fences & shorthand auto-repaired)",
-                        value = rawJson,
-                        onValueChange = onRawJsonChange,
-                        singleLine = false,
-                        minLines = 14,
-                        mono = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                "master" -> Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SectionCard {
-                        Text("Script Info", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary)
-                        Spacer(Modifier.height(8.dp))
-                        DarkField("Title", script.title, { onUpdateScript(script.copy(title = it)) })
-                        Spacer(Modifier.height(8.dp))
-                        DarkField("Language (e.g. en-US, en-IN, hi-IN)", script.language, { onUpdateScript(script.copy(language = it)) })
-                        Spacer(Modifier.height(8.dp))
-                        ChipStrip(
-                            title = "Default Engine",
-                            options = listOf("android_tts", "openai", "elevenlabs", "azure", "google", "custom_http"),
-                            selected = script.defaultEngine,
-                            onSelect = { onUpdateScript(script.copy(defaultEngine = it)) },
-                        )
-                    }
-                    SectionCard {
-                        Text("Ambience & Sidechain Ducking", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary)
-                        Spacer(Modifier.height(8.dp))
-                        ChipStrip(
-                            title = "Procedural Bed",
-                            options = ExpressionCatalog.AMBIENCE_PRESETS,
-                            selected = script.ambience.preset,
-                            onSelect = { onUpdateScript(script.copy(ambience = script.ambience.copy(preset = it))) },
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        SliderControl(
-                            label = "Bed Level",
-                            readout = "${script.ambience.volumeDb.toInt()} dB",
-                            value = script.ambience.volumeDb,
-                            range = -46f..-8f,
-                            onValueChange = { onUpdateScript(script.copy(ambience = script.ambience.copy(volumeDb = it))) },
-                        )
-                        SliderControl(
-                            label = "Speech Ducking",
-                            readout = "${script.ambience.duckingDb.toInt()} dB",
-                            value = script.ambience.duckingDb,
-                            range = -20f..0f,
-                            onValueChange = { onUpdateScript(script.copy(ambience = script.ambience.copy(duckingDb = it))) },
-                        )
-                    }
-                    SectionCard {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text("Generate SRT Subtitles", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary)
-                                Text("Exports synced .srt alongside stereo WAV", fontSize = 11.sp, color = VoxColors.TextMuted)
-                            }
-                            Switch(
-                                checked = script.mastering.generateSubtitles,
-                                onCheckedChange = {
-                                    onUpdateScript(script.copy(mastering = script.mastering.copy(generateSubtitles = it)))
-                                },
-                                colors = SwitchDefaults.colors(checkedTrackColor = VoxColors.Amber),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    itemsIndexed(script.segments) { idx, seg ->
-                        val isOpen = expandedIdx == idx
-                        SegmentDirectorCard(
-                            index = idx,
-                            segment = seg,
-                            expanded = isOpen,
-                            onToggle = { expandedIdx = if (isOpen) -1 else idx },
-                            onChange = { updated ->
-                                val list = script.segments.toMutableList()
-                                list[idx] = updated
-                                onUpdateScript(script.copy(segments = list))
-                            },
-                            onPreview = { onPreviewSegment(seg) },
-                            onDelete = {
-                                if (script.segments.size > 1) {
-                                    val list = script.segments.toMutableList().also { it.removeAt(idx) }
-                                    onUpdateScript(script.copy(segments = list))
-                                }
-                            },
-                        )
-                    }
-                    item {
-                        OutlinedButton(
-                            onClick = {
-                                val next = NarrationSegment(
-                                    id = "seg_${(script.segments.size + 1).toString().padStart(3, '0')}",
-                                    speaker = script.cast.keys.firstOrNull() ?: "narrator",
-                                    text = "Add your next expressive line here.",
-                                    expression = "storyteller",
-                                )
-                                onUpdateScript(script.copy(segments = script.segments + next))
-                                expandedIdx = script.segments.size
-                            },
-                            border = BorderStroke(1.dp, VoxColors.BorderStrong),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        ) {
-                            Text("+ Add Narration Line", color = VoxColors.TextPrimary, fontSize = 12.5.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Action Render Row
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                .padding(top = 12.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Button(
-                onClick = onRenderLocal,
-                enabled = !isRendering,
-                colors = ButtonDefaults.buttonColors(containerColor = VoxColors.Amber, contentColor = Color(0xFF15120D)),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f).height(46.dp),
+                onClick = onOpenPasteDialog,
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = VoxColors.PrimarySoft,
+                    contentColor = VoxColors.Primary,
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                elevation = ButtonDefaults.buttonElevation(0.dp),
             ) {
-                Text(if (isRendering) "Rendering…" else "Render Audio", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Icon(VoxIcons.Spark, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Paste AI Script", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
-            if (hasVoxForgeServer) {
-                OutlinedButton(
-                    onClick = onRenderRemoteServer,
-                    enabled = !isRendering,
-                    border = BorderStroke(1.dp, VoxColors.Amber),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.height(46.dp),
-                ) {
-                    Text("Server Render", color = VoxColors.Amber, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+            SampleTemplates.ALL.forEach { tmpl ->
+                CleanChip(
+                    label = tmpl.title,
+                    selected = false,
+                    onClick = { onLoadSample(tmpl) },
+                )
+            }
+        }
+
+        // Clean editable title
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = script.title,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = VoxColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${script.segments.size} line${if (script.segments.size == 1) "" else "s"} · tap any line to edit mood, pitch & speed",
+                    fontSize = 12.5.sp,
+                    color = VoxColors.Subtext,
+                )
+            }
+            IconButton(
+                onClick = onAddLine,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(VoxColors.Card),
+            ) {
+                Icon(VoxIcons.Plus, contentDescription = "Add line", tint = VoxColors.Primary, modifier = Modifier.size(20.dp))
+            }
+        }
+
+        if (isRendering) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = VoxColors.PrimarySoft,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(renderProgress.ifBlank { "Generating audio…" }, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = VoxColors.PrimaryDark)
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)),
+                        color = VoxColors.Primary,
+                        trackColor = Color.White,
+                    )
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun SegmentDirectorCard(
-    index: Int,
-    segment: NarrationSegment,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    onChange: (NarrationSegment) -> Unit,
-    onPreview: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = VoxColors.Surface,
-        border = BorderStroke(1.dp, if (expanded) VoxColors.Amber.copy(alpha = 0.55f) else VoxColors.Border),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
+        // Clean line cards
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 12.dp),
+        ) {
+            itemsIndexed(script.segments) { idx, seg ->
+                val (badgeBg, badgeFg) = VoxColors.moodBadgeColors(seg.expression)
+                val avatarCol = VoxColors.avatarColor(seg.speaker)
+                val pitchNote = if (kotlin.math.abs(seg.pitchShiftSemitones) > 0.1f) {
+                    val sign = if (seg.pitchShiftSemitones > 0) "+" else ""
+                    " · Pitch $sign${"%.1f".format(seg.pitchShiftSemitones)}"
+                } else ""
+                val speedNote = if (kotlin.math.abs(seg.speed - 1f) > 0.03f) {
+                    " · ${"%.2f".format(seg.speed)}x"
+                } else ""
+
+                CleanCard(onClick = { onEditLine(idx) }) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(avatarCol.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = seg.speaker.firstOrNull()?.uppercase() ?: "N",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = avatarCol,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    seg.speaker,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = VoxColors.Text,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(badgeBg)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        ExpressionCatalog.displayLabel(seg.expression),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = badgeFg,
+                                    )
+                                }
+                            }
+                            if (pitchNote.isNotEmpty() || speedNote.isNotEmpty()) {
+                                Text(
+                                    (pitchNote + speedNote).removePrefix(" · "),
+                                    fontSize = 11.5.sp,
+                                    color = VoxColors.Muted,
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(VoxColors.Soft)
+                                .clickable { onPreviewLine(seg) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(VoxIcons.Play, contentDescription = "Test line", tint = VoxColors.Primary, modifier = Modifier.size(16.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .clickable { onDeleteLine(idx) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(VoxIcons.Trash, contentDescription = "Delete line", tint = VoxColors.Muted, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = seg.text,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        color = VoxColors.Text,
+                    )
+                }
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = onAddLine,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, VoxColors.Border),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Icon(VoxIcons.Plus, contentDescription = null, tint = VoxColors.Primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add another line", color = VoxColors.Primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // Background sound + Generate button
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    (index + 1).toString().padStart(2, '0'),
-                    fontSize = 11.sp,
-                    color = VoxColors.TextMuted,
-                    fontFamily = FontFamily.Monospace,
+                Text("Background", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Subtext)
+                CleanChipRow(
+                    options = BG_OPTIONS,
+                    selected = script.ambience.preset,
+                    onSelect = onChangeBackground,
                 )
-                Box(
-                    modifier = Modifier
-                        .background(VoxColors.AmberSoft, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onGenerate,
+                    enabled = !isRendering && script.segments.isNotEmpty(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = VoxColors.Primary, contentColor = Color.White),
+                    modifier = Modifier.weight(1f).height(52.dp),
                 ) {
-                    Text(segment.speaker, fontSize = 10.5.sp, color = VoxColors.Amber, fontWeight = FontWeight.SemiBold)
+                    Icon(VoxIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isRendering) "Generating…" else "Generate Audio", fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
                 }
-                Box(
-                    modifier = Modifier
-                        .background(VoxColors.Elevated, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                if (hasRemoteServer) {
+                    OutlinedButton(
+                        onClick = onGenerateOnServer,
+                        enabled = !isRendering && script.segments.isNotEmpty(),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, VoxColors.Primary),
+                        modifier = Modifier.height(52.dp),
+                    ) {
+                        Text("PC Server", color = VoxColors.Primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun LineEditorSheet(
+    segment: NarrationSegment,
+    onDismiss: () -> Unit,
+    onSave: (NarrationSegment) -> Unit,
+    onTestLine: (NarrationSegment) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var draft by remember(segment) { mutableStateOf(segment) }
+    var showMore by remember { mutableStateOf(false) }
+
+    val currentFx = when {
+        draft.effects.telephone -> "phone"
+        draft.effects.radio -> "radio"
+        draft.effects.reverb in listOf("room", "hall") -> draft.effects.reverb ?: "none"
+        draft.vocalCue == "soft_breath" -> "soft_breath"
+        else -> "none"
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = VoxColors.Card,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("Edit Line", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = VoxColors.Text)
+
+            CleanTextField(
+                label = "What should be spoken?",
+                value = draft.text,
+                onValueChange = { draft = draft.copy(text = it) },
+                singleLine = false,
+                minLines = 3,
+                placeholder = "Type your line here…",
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Mood", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(segment.expression, fontSize = 10.5.sp, color = VoxColors.TextPrimary)
+                    ExpressionCatalog.SIMPLE_MOODS.forEach { (id, label) ->
+                        CleanChip(
+                            label = label,
+                            selected = draft.expression == id,
+                            onClick = { draft = draft.copy(expression = id) },
+                        )
+                    }
                 }
+            }
+
+            FriendlySlider(
+                title = "Pitch",
+                leftLabel = "Deeper",
+                rightLabel = "Higher",
+                readout = when {
+                    draft.pitchShiftSemitones < -0.1f -> "${"%.1f".format(draft.pitchShiftSemitones)}"
+                    draft.pitchShiftSemitones > 0.1f -> "+${"%.1f".format(draft.pitchShiftSemitones)}"
+                    else -> "Normal"
+                },
+                value = draft.pitchShiftSemitones,
+                range = -6f..6f,
+                onValueChange = { draft = draft.copy(pitchShiftSemitones = it) },
+            )
+
+            FriendlySlider(
+                title = "Speed",
+                leftLabel = "Slower",
+                rightLabel = "Faster",
+                readout = "${"%.2f".format(draft.speed)}x",
+                value = draft.speed,
+                range = 0.65f..1.5f,
+                onValueChange = { draft = draft.copy(speed = it) },
+            )
+
+            TextButton(onClick = { showMore = !showMore }, contentPadding = PaddingValues(0.dp)) {
                 Text(
-                    segment.text,
-                    fontSize = 12.sp,
-                    color = VoxColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "▶",
+                    if (showMore) "Hide extra options" else "More options (speaker, pause, effect)",
+                    color = VoxColors.Primary,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
-                    color = VoxColors.Amber,
-                    modifier = Modifier.clickable(onClick = onPreview).padding(4.dp),
                 )
             }
 
-            if (expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0x28000000))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    DarkField(
-                        label = "Narration Text (supports [pause:400] & *emphasis*)",
-                        value = segment.text,
-                        onValueChange = { onChange(segment.copy(text = it)) },
-                        singleLine = false,
-                        minLines = 2,
-                    )
-                    ChipStrip(
-                        title = "Expression Preset",
-                        options = ExpressionCatalog.PRESETS.map { it.name },
-                        selected = segment.expression,
-                        onSelect = { onChange(segment.copy(expression = it)) },
-                    )
-                    SliderControl(
-                        label = "Expression Intensity",
-                        readout = "${(segment.intensity * 100).toInt()}%",
-                        value = segment.intensity,
-                        range = 0f..1.5f,
-                        onValueChange = { onChange(segment.copy(intensity = it)) },
-                    )
-                    SliderControl(
-                        label = "Pitch Shift",
-                        readout = "${if (segment.pitchShiftSemitones >= 0) "+" else ""}${"%.1f".format(segment.pitchShiftSemitones)} st",
-                        value = segment.pitchShiftSemitones,
-                        range = -12f..12f,
-                        onValueChange = { onChange(segment.copy(pitchShiftSemitones = it)) },
-                    )
-                    SliderControl(
-                        label = "Speed",
-                        readout = "${"%.2f".format(segment.speed)}x",
-                        value = segment.speed,
-                        range = 0.5f..2.0f,
-                        onValueChange = { onChange(segment.copy(speed = it)) },
-                    )
-                    SliderControl(
-                        label = "Stereo Pan",
-                        readout = when {
-                            segment.effects.pan < -0.05f -> "L${(-segment.effects.pan * 100).toInt()}"
-                            segment.effects.pan > 0.05f -> "R${(segment.effects.pan * 100).toInt()}"
-                            else -> "C"
+            if (showMore) {
+                CleanTextField(
+                    label = "Speaker Name",
+                    value = draft.speaker,
+                    onValueChange = { draft = draft.copy(speaker = it) },
+                    placeholder = "Narrator",
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Voice Effect", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+                    CleanChipRow(
+                        options = FX_OPTIONS,
+                        selected = currentFx,
+                        onSelect = { fx ->
+                            draft = when (fx) {
+                                "phone" -> draft.copy(vocalCue = "none", effects = draft.effects.copy(telephone = true, radio = false, reverb = null))
+                                "radio" -> draft.copy(vocalCue = "none", effects = draft.effects.copy(radio = true, telephone = false, reverb = null))
+                                "room", "hall" -> draft.copy(vocalCue = "none", effects = draft.effects.copy(reverb = fx, telephone = false, radio = false))
+                                "soft_breath" -> draft.copy(vocalCue = "soft_breath", effects = draft.effects.copy(telephone = false, radio = false, reverb = null))
+                                else -> draft.copy(vocalCue = "none", effects = draft.effects.copy(telephone = false, radio = false, reverb = null))
+                            }
                         },
-                        value = segment.effects.pan,
-                        range = -1f..1f,
-                        onValueChange = { onChange(segment.copy(effects = segment.effects.copy(pan = it))) },
                     )
-                    ChipStrip(
-                        title = "Pitch Contour",
-                        options = ExpressionCatalog.PITCH_CONTOURS,
-                        selected = segment.pitchContour,
-                        onSelect = { onChange(segment.copy(pitchContour = it)) },
-                    )
-                    ChipStrip(
-                        title = "Vocal Cue",
-                        options = ExpressionCatalog.VOCAL_CUES,
-                        selected = segment.vocalCue,
-                        onSelect = { onChange(segment.copy(vocalCue = it)) },
-                    )
-                    ChipStrip(
-                        title = "Reverb Space",
-                        options = ExpressionCatalog.REVERB_PRESETS,
-                        selected = segment.effects.reverb ?: "studio",
-                        onSelect = { onChange(segment.copy(effects = segment.effects.copy(reverb = it))) },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PillChip(
-                            label = "Whisper",
-                            selected = segment.effects.whisper == true,
-                            onClick = { onChange(segment.copy(effects = segment.effects.copy(whisper = segment.effects.whisper != true))) },
-                        )
-                        PillChip(
-                            label = "Radio",
-                            selected = segment.effects.radio,
-                            onClick = { onChange(segment.copy(effects = segment.effects.copy(radio = !segment.effects.radio))) },
-                        )
-                        PillChip(
-                            label = "Phone",
-                            selected = segment.effects.telephone,
-                            onClick = { onChange(segment.copy(effects = segment.effects.copy(telephone = !segment.effects.telephone))) },
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onPreview,
-                            colors = ButtonDefaults.buttonColors(containerColor = VoxColors.Elevated, contentColor = VoxColors.Amber),
-                            modifier = Modifier.weight(1f),
+                }
+                FriendlySlider(
+                    title = "Pause After Line",
+                    leftLabel = "None",
+                    rightLabel = "1.5s",
+                    readout = "${draft.pauseAfterMs ?: 380} ms",
+                    value = (draft.pauseAfterMs ?: 380).toFloat(),
+                    range = 0f..1500f,
+                    onValueChange = { draft = draft.copy(pauseAfterMs = it.toInt()) },
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { onTestLine(draft) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, VoxColors.Border),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Icon(VoxIcons.Play, contentDescription = null, tint = VoxColors.Primary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Test Line", color = VoxColors.Text, fontWeight = FontWeight.SemiBold)
+                }
+                Button(
+                    onClick = { onSave(draft) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = VoxColors.Primary, contentColor = Color.White),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Text("Save Line", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AiPromptScreen(
+    onCopyPrompt: (String) -> Unit,
+    onPasteReply: () -> Unit,
+) {
+    var topic by remember { mutableStateOf("") }
+    var style by remember { mutableStateOf("Story") }
+    var length by remember { mutableStateOf("Short (20–30 sec)") }
+    var language by remember { mutableStateOf("English") }
+    var speakers by remember { mutableStateOf(2) }
+
+    val prompt = remember(topic, style, length, language, speakers) {
+        LlmPromptBuilder.build(topic, style, length, language, speakers)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(VoxColors.Bg)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column {
+            Text("Create with Any AI", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = VoxColors.Text)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Copy a short prompt into ChatGPT, Gemini, or Claude, then paste its answer back.",
+                fontSize = 14.sp,
+                color = VoxColors.Subtext,
+            )
+        }
+
+        CleanCard {
+            CleanTextField(
+                label = "What is your audio about?",
+                value = topic,
+                onValueChange = { topic = it },
+                placeholder = "e.g. A suspenseful 20-second story about a mystery knock at midnight…",
+                singleLine = false,
+                minLines = 3,
+            )
+            Spacer(Modifier.height(14.dp))
+            Text("Style", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+            Spacer(Modifier.height(6.dp))
+            CleanChipRow(
+                options = listOf("Story" to "Story", "Podcast" to "Podcast", "Reel / Short" to "Reel", "Calm Talk" to "Calm"),
+                selected = style,
+                onSelect = { style = it },
+            )
+            Spacer(Modifier.height(14.dp))
+            Text("Length", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+            Spacer(Modifier.height(6.dp))
+            CleanChipRow(
+                options = listOf(
+                    "Short (20–30 sec)" to "Short",
+                    "Medium (45–60 sec)" to "Medium",
+                    "Long (1–2 min)" to "Long",
+                ),
+                selected = length,
+                onSelect = { length = it },
+            )
+            Spacer(Modifier.height(14.dp))
+            Text("Voices", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 2, 3).forEach { n ->
+                    CleanChip(label = if (n == 1) "1 voice" else "$n voices", selected = speakers == n, onClick = { speakers = n })
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Language", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+            Spacer(Modifier.height(6.dp))
+            CleanChipRow(
+                options = listOf("English" to "English", "Hindi" to "Hindi", "Hinglish" to "Hinglish", "Spanish" to "Spanish"),
+                selected = language,
+                onSelect = { language = it },
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { onCopyPrompt(prompt) },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = VoxColors.Primary, contentColor = Color.White),
+                modifier = Modifier.weight(1f).height(50.dp),
+            ) {
+                Icon(VoxIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("1. Copy Prompt", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            OutlinedButton(
+                onClick = onPasteReply,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, VoxColors.Primary),
+                modifier = Modifier.weight(1f).height(50.dp),
+            ) {
+                Text("2. Paste AI Reply", color = VoxColors.Primary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+
+        CleanCard {
+            Text("Simple Prompt Preview", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Primary)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = prompt,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                color = VoxColors.Subtext,
+                lineHeight = 17.sp,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+fun SavedScreen(
+    exports: List<RenderedExport>,
+    activeId: String?,
+    isPlaying: Boolean,
+    onPlay: (RenderedExport) -> Unit,
+    onShareWav: (RenderedExport) -> Unit,
+    onShareSrt: (RenderedExport) -> Unit,
+    onDelete: (RenderedExport) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(VoxColors.Bg)
+            .padding(16.dp),
+    ) {
+        Text("Saved Audio", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = VoxColors.Text)
+        Text("Play or share your generated narrations.", fontSize = 14.sp, color = VoxColors.Subtext)
+        Spacer(Modifier.height(14.dp))
+
+        if (exports.isEmpty()) {
+            CleanCard {
+                Text("Nothing saved yet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Go to Create and tap Generate Audio. Your files will show up here ready to play and share.",
+                    fontSize = 14.sp,
+                    color = VoxColors.Subtext,
+                )
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                itemsIndexed(exports) { _, exp ->
+                    val active = exp.id == activeId
+                    CleanCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text("▶ Audition Line", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(if (active) VoxColors.Primary else VoxColors.PrimarySoft)
+                                    .clickable { onPlay(exp) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (active && isPlaying) VoxIcons.Pause else VoxIcons.Play,
+                                    contentDescription = "Play",
+                                    tint = if (active) Color.White else VoxColors.Primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(exp.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${exp.segmentCount} line${if (exp.segmentCount == 1) "" else "s"} · ${formatSec(exp.durationSec)}",
+                                    fontSize = 12.5.sp,
+                                    color = VoxColors.Muted,
+                                )
+                            }
+                            IconButton(onClick = { onShareWav(exp) }) {
+                                Icon(VoxIcons.Share, contentDescription = "Share audio", tint = VoxColors.Primary, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = { onDelete(exp) }) {
+                                Icon(VoxIcons.Trash, contentDescription = "Delete", tint = VoxColors.Muted, modifier = Modifier.size(18.dp))
+                            }
                         }
-                        OutlinedButton(
-                            onClick = onDelete,
-                            border = BorderStroke(1.dp, VoxColors.Danger.copy(alpha = 0.5f)),
-                        ) {
-                            Text("Delete", color = VoxColors.Danger, fontSize = 12.sp)
+                        if (exp.srtPath != null) {
+                            Spacer(Modifier.height(4.dp))
+                            TextButton(onClick = { onShareSrt(exp) }, contentPadding = PaddingValues(0.dp)) {
+                                Text("Share Subtitles (.srt)", fontSize = 12.5.sp, color = VoxColors.Primary, fontWeight = FontWeight.Medium)
+                            }
                         }
                     }
                 }
@@ -473,246 +693,118 @@ private fun SegmentDirectorCard(
 }
 
 @Composable
-fun PromptScreen(
-    onCopyPrompt: (String) -> Unit,
-    onPasteJsonIntoStudio: () -> Unit,
+fun VoicesScreen(
+    config: EngineConfig,
+    installedEngines: List<DeviceTtsEngine>,
+    deviceVoices: List<DeviceVoiceInfo>,
+    onSave: (EngineConfig) -> Unit,
+    onRefresh: (String) -> Unit,
 ) {
-    var topic by remember { mutableStateOf("") }
-    var style by remember { mutableStateOf("cinematic audiobook") }
-    var language by remember { mutableStateOf("en-US") }
-    var engine by remember { mutableStateOf("android_tts") }
-    var speakers by remember { mutableStateOf("2") }
-    var includeAmbience by remember { mutableStateOf(true) }
-    val generated = remember(topic, style, language, engine, speakers, includeAmbience) {
-        LlmPromptBuilder.build(
-            topic = topic,
-            style = style,
-            language = language,
-            speakers = speakers.toIntOrNull()?.coerceIn(1, 8) ?: 2,
-            engine = engine,
-            includeAmbience = includeAmbience,
-        )
-    }
+    var draft by remember(config) { mutableStateOf(config) }
+    var showCloud by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(VoxColors.Bg)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Universal LLM Prompt", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary)
-        Text(
-            "Copy this prompt into ChatGPT, Claude, Gemini, or any AI. Paste the JSON it returns straight into Studio.",
-            fontSize = 12.5.sp,
-            color = VoxColors.TextSecondary,
-        )
-        SectionCard {
-            DarkField("Story / Narration Idea", topic, { topic = it }, placeholder = "e.g. A 40s sci-fi thriller trailer in heavy rain...", singleLine = false, minLines = 3)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DarkField("Style", style, { style = it }, modifier = Modifier.weight(1f))
-                DarkField("Language", language, { language = it }, modifier = Modifier.width(105.dp))
-            }
-            Spacer(Modifier.height(8.dp))
-            ChipStrip(
-                title = "Target Engine",
-                options = listOf("android_tts", "openai", "elevenlabs", "azure", "google", "voxforge_server"),
-                selected = engine,
-                onSelect = { engine = it },
-            )
-            Spacer(Modifier.height(8.dp))
+        Column {
+            Text("Voices", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = VoxColors.Text)
+            Text("Works offline with your phone's voices, or connect cloud TTS.", fontSize = 14.sp, color = VoxColors.Subtext)
+        }
+
+        CleanCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Include Ambience Bed", fontSize = 12.5.sp, color = VoxColors.TextPrimary)
-                Switch(
-                    checked = includeAmbience,
-                    onCheckedChange = { includeAmbience = it },
-                    colors = SwitchDefaults.colors(checkedTrackColor = VoxColors.Amber),
-                )
+                Text("Phone Voices (Offline)", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(VoxColors.GreenSoft)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text("Ready", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Green)
+                }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = { onCopyPrompt(generated) },
-                colors = ButtonDefaults.buttonColors(containerColor = VoxColors.Amber, contentColor = Color(0xFF15120D)),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text("Copy Prompt for Any AI", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-            OutlinedButton(
-                onClick = onPasteJsonIntoStudio,
-                border = BorderStroke(1.dp, VoxColors.BorderStrong),
-            ) {
-                Text("Paste JSON →", color = VoxColors.TextPrimary, fontSize = 12.sp)
-            }
-        }
-        SectionCard {
-            Text("Preview", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Amber)
             Spacer(Modifier.height(6.dp))
-            Text(generated, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = VoxColors.TextSecondary, lineHeight = 14.5.sp)
-        }
-    }
-}
-
-@Composable
-fun EnginesScreen(
-    config: EngineConfig,
-    installedEngines: List<DeviceTtsEngine>,
-    deviceVoices: List<DeviceVoiceInfo>,
-    onSaveConfig: (EngineConfig) -> Unit,
-    onRefreshDeviceVoices: (String) -> Unit,
-) {
-    var draft by remember(config) { mutableStateOf(config) }
-
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("TTS Engines & Voices", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary)
-        Text(
-            "Use ANY installed Android TTS engine offline (Google, Samsung, eSpeak, Sherpa-ONNX) or connect cloud/remote engines. VoxForge applies pitch, speed, and expression DSP to all of them.",
-            fontSize = 12.sp,
-            color = VoxColors.TextSecondary,
-        )
-
-        SectionCard {
-            Text("On-Device Android TTS Engines (${installedEngines.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Ready)
-            Spacer(Modifier.height(6.dp))
-            if (installedEngines.isEmpty()) {
-                Text("Tap refresh to scan device TTS engines.", fontSize = 11.5.sp, color = VoxColors.TextMuted)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    installedEngines.forEach { e ->
-                        PillChip(
-                            label = "${e.label} (${e.packageName.substringAfterLast('.')})",
-                            selected = draft.systemTtsPackage == e.packageName,
-                            onClick = {
+            Text("${deviceVoices.size} voice(s) available on this phone.", fontSize = 13.sp, color = VoxColors.Subtext)
+            if (installedEngines.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                installedEngines.forEach { e ->
+                    val selected = draft.systemTtsPackage == e.packageName
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) VoxColors.PrimarySoft else VoxColors.Soft)
+                            .clickable {
                                 draft = draft.copy(systemTtsPackage = e.packageName)
-                                onRefreshDeviceVoices(e.packageName)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                                onRefresh(e.packageName)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(e.label, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) VoxColors.Primary else VoxColors.Text)
+                        if (selected) Text("Selected", fontSize = 12.sp, color = VoxColors.Primary, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             OutlinedButton(
-                onClick = { onRefreshDeviceVoices(draft.systemTtsPackage) },
-                border = BorderStroke(1.dp, VoxColors.BorderStrong),
+                onClick = { onRefresh(draft.systemTtsPackage) },
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, VoxColors.Border),
             ) {
-                Text("Scan Voices (${deviceVoices.size} found)", color = VoxColors.TextPrimary, fontSize = 12.sp)
-            }
-            if (deviceVoices.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    deviceVoices.take(8).joinToString(" · ") { "${it.localeTag}: ${it.name}" },
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = VoxColors.TextMuted,
-                )
+                Text("Refresh Voices", color = VoxColors.Text, fontSize = 13.sp)
             }
         }
 
-        SectionCard {
-            Text("Remote VoxForge Python Server (Optional)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Amber)
-            Text("Connect to your desktop VoxForge server for Kokoro-82M voice blending, Edge Neural 309 voices, and Rubberband R3.", fontSize = 11.sp, color = VoxColors.TextMuted)
-            Spacer(Modifier.height(6.dp))
-            DarkField("Server URL", draft.voxforgeServerUrl, { draft = draft.copy(voxforgeServerUrl = it) }, placeholder = "http://192.168.1.50:8765")
-        }
-
-        SectionCard {
-            Text("OpenAI / Compatible API", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary)
-            Spacer(Modifier.height(6.dp))
-            DarkField("API Key", draft.openaiApiKey, { draft = draft.copy(openaiApiKey = it) }, placeholder = "sk-...")
-            Spacer(Modifier.height(6.dp))
-            DarkField("Base URL", draft.openaiBaseUrl, { draft = draft.copy(openaiBaseUrl = it) })
-            Spacer(Modifier.height(6.dp))
-            DarkField("Model", draft.openaiModel, { draft = draft.copy(openaiModel = it) })
-        }
-
-        SectionCard {
-            Text("ElevenLabs / Azure / Google Cloud", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary)
-            Spacer(Modifier.height(6.dp))
-            DarkField("ElevenLabs API Key", draft.elevenLabsApiKey, { draft = draft.copy(elevenLabsApiKey = it) })
-            Spacer(Modifier.height(6.dp))
-            DarkField("Azure Speech Key", draft.azureSpeechKey, { draft = draft.copy(azureSpeechKey = it) })
-            Spacer(Modifier.height(6.dp))
-            DarkField("Azure Region", draft.azureSpeechRegion, { draft = draft.copy(azureSpeechRegion = it) })
-            Spacer(Modifier.height(6.dp))
-            DarkField("Google Cloud TTS Key", draft.googleTtsApiKey, { draft = draft.copy(googleTtsApiKey = it) })
-        }
-
-        SectionCard {
-            Text("Universal Custom HTTP TTS", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary)
-            Spacer(Modifier.height(6.dp))
-            DarkField("Endpoint URL", draft.customHttpUrl, { draft = draft.copy(customHttpUrl = it) }, placeholder = "http://192.168.1.50:5000/tts")
-            Spacer(Modifier.height(6.dp))
-            DarkField("JSON Body Template", draft.customHttpBodyTemplate, { draft = draft.copy(customHttpBodyTemplate = it) }, singleLine = false, minLines = 3, mono = true)
+        CleanCard(onClick = { showCloud = !showCloud }) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Connect Cloud or PC Server", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+                    Text("Optional: OpenAI, ElevenLabs, Azure, Google, or VoxForge PC", fontSize = 12.5.sp, color = VoxColors.Subtext)
+                }
+                Text(if (showCloud) "Hide" else "Open", fontSize = 13.sp, color = VoxColors.Primary, fontWeight = FontWeight.SemiBold)
+            }
+            if (showCloud) {
+                Spacer(Modifier.height(14.dp))
+                CleanTextField("VoxForge PC Server URL", draft.voxforgeServerUrl, { draft = draft.copy(voxforgeServerUrl = it) }, placeholder = "http://192.168.1.50:8765")
+                Spacer(Modifier.height(10.dp))
+                CleanTextField("OpenAI API Key", draft.openaiApiKey, { draft = draft.copy(openaiApiKey = it) }, placeholder = "sk-...")
+                Spacer(Modifier.height(10.dp))
+                CleanTextField("ElevenLabs API Key", draft.elevenLabsApiKey, { draft = draft.copy(elevenLabsApiKey = it) })
+                Spacer(Modifier.height(10.dp))
+                CleanTextField("Azure Speech Key", draft.azureSpeechKey, { draft = draft.copy(azureSpeechKey = it) })
+                Spacer(Modifier.height(10.dp))
+                CleanTextField("Azure Region", draft.azureSpeechRegion, { draft = draft.copy(azureSpeechRegion = it) })
+                Spacer(Modifier.height(10.dp))
+                CleanTextField("Google Cloud TTS Key", draft.googleTtsApiKey, { draft = draft.copy(googleTtsApiKey = it) })
+                Spacer(Modifier.height(10.dp))
+                CleanTextField("Custom HTTP TTS URL", draft.customHttpUrl, { draft = draft.copy(customHttpUrl = it) }, placeholder = "https://your-server/tts")
+            }
         }
 
         Button(
-            onClick = { onSaveConfig(draft) },
-            colors = ButtonDefaults.buttonColors(containerColor = VoxColors.Amber, contentColor = Color(0xFF15120D)),
-            modifier = Modifier.fillMaxWidth().height(46.dp),
-            shape = RoundedCornerShape(10.dp),
+            onClick = { onSave(draft) },
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = VoxColors.Primary, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
         ) {
-            Text("Save Engine Settings", fontWeight = FontWeight.Bold)
+            Text("Save Settings", fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(8.dp))
-    }
-}
-
-@Composable
-fun ExportsScreen(
-    exports: List<RenderedExport>,
-    activeExportId: String?,
-    onPlay: (RenderedExport) -> Unit,
-    onShareAudio: (RenderedExport) -> Unit,
-    onShareSrt: (RenderedExport) -> Unit,
-    onDelete: (RenderedExport) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-        Text("Rendered Exports", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary)
-        Text("Mastered stereo WAV & synced SRT files saved on device.", fontSize = 12.sp, color = VoxColors.TextSecondary)
-        Spacer(Modifier.height(10.dp))
-        if (exports.isEmpty()) {
-            SectionCard {
-                Text("No narrations rendered yet. Switch to Studio and tap Render Audio.", fontSize = 13.sp, color = VoxColors.TextMuted)
-            }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(exports) { _, exp ->
-                    val active = exp.id == activeExportId
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = VoxColors.Surface,
-                        border = BorderStroke(1.dp, if (active) VoxColors.Amber else VoxColors.Border),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(exp.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${exp.segmentCount} lines · ${formatSec(exp.durationSec)} · Stereo WAV", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = VoxColors.TextMuted)
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                PillChip("▶ Play", selected = active, onClick = { onPlay(exp) })
-                                PillChip("Share WAV", selected = false, onClick = { onShareAudio(exp) })
-                                if (exp.srtPath != null) {
-                                    PillChip("Share SRT", selected = false, onClick = { onShareSrt(exp) })
-                                }
-                                PillChip("Delete", selected = false, onClick = { onDelete(exp) })
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        Spacer(Modifier.height(12.dp))
     }
 }

@@ -458,12 +458,19 @@ def _normalize_dict(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         warnings.append("Wrapped top-level 'text' into a single narration segment.")
 
     # Normalize ambience if string preset provided
+    bg_alias_map = {"room": "warm_room", "drone": "cinematic_drone", "music": "cinematic_drone"}
     if isinstance(out.get("ambience"), str):
-        out["ambience"] = {"preset": out["ambience"]}
-    if "background_music" in out and "ambience" not in out:
-        bg = out.pop("background_music")
-        out["ambience"] = {"preset": bg} if isinstance(bg, str) else bg
-        warnings.append("Mapped 'background_music' -> 'ambience'.")
+        p = out["ambience"].strip().lower()
+        out["ambience"] = {"preset": bg_alias_map.get(p, p)}
+    for bg_key in ("background", "background_music"):
+        if bg_key in out and "ambience" not in out:
+            bg = out.pop(bg_key)
+            if isinstance(bg, str):
+                p = bg.strip().lower()
+                out["ambience"] = {"preset": bg_alias_map.get(p, p)}
+            else:
+                out["ambience"] = bg
+            warnings.append(f"Mapped '{bg_key}' -> 'ambience'.")
 
     # Normalize defaults
     if isinstance(out.get("defaults"), dict):

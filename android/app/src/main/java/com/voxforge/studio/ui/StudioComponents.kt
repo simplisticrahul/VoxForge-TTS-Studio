@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
@@ -42,42 +41,44 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.sin
 
 @Composable
-fun SectionCard(
+fun CleanCard(
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = VoxColors.Surface,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick) else Modifier),
+        shape = RoundedCornerShape(16.dp),
+        color = VoxColors.Card,
         border = BorderStroke(1.dp, VoxColors.Border),
+        shadowElevation = 0.5.dp,
     ) {
-        Column(modifier = Modifier.padding(14.dp), content = content)
+        Column(modifier = Modifier.padding(16.dp), content = content)
     }
 }
 
 @Composable
-fun PillChip(
+fun CleanChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (selected) VoxColors.AmberSoft else VoxColors.Input
-    val border = if (selected) VoxColors.Amber else VoxColors.Border
-    val fg = if (selected) VoxColors.Amber else VoxColors.TextSecondary
+    val bg = if (selected) VoxColors.Primary else VoxColors.Soft
+    val fg = if (selected) Color.White else VoxColors.Subtext
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            fontSize = 11.5.sp,
+            fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = fg,
             maxLines = 1,
@@ -86,33 +87,26 @@ fun PillChip(
 }
 
 @Composable
-fun ChipStrip(
-    title: String,
-    options: List<String>,
+fun CleanChipRow(
+    options: List<Pair<String, String>>,
     selected: String,
     onSelect: (String) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(title, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = VoxColors.TextSecondary)
-        Spacer(Modifier.height(5.dp))
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            options.forEach { opt ->
-                PillChip(
-                    label = opt.replace("_", " "),
-                    selected = opt == selected,
-                    onClick = { onSelect(opt) },
-                )
-            }
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { (id, label) ->
+            CleanChip(label = label, selected = id == selected, onClick = { onSelect(id) })
         }
     }
 }
 
 @Composable
-fun SliderControl(
-    label: String,
+fun FriendlySlider(
+    title: String,
+    leftLabel: String,
+    rightLabel: String,
     readout: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
@@ -124,25 +118,28 @@ fun SliderControl(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, fontSize = 11.sp, color = VoxColors.TextSecondary, fontWeight = FontWeight.Medium)
-            Text(readout, fontSize = 11.sp, color = VoxColors.Amber, fontFamily = FontFamily.Monospace)
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+            Text(readout, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Primary)
         }
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             valueRange = range,
             colors = SliderDefaults.colors(
-                thumbColor = VoxColors.Amber,
-                activeTrackColor = VoxColors.Amber,
-                inactiveTrackColor = VoxColors.Elevated,
+                thumbColor = VoxColors.Primary,
+                activeTrackColor = VoxColors.Primary,
+                inactiveTrackColor = VoxColors.Border,
             ),
-            modifier = Modifier.height(28.dp),
         )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(leftLabel, fontSize = 11.5.sp, color = VoxColors.Muted)
+            Text(rightLabel, fontSize = 11.5.sp, color = VoxColors.Muted)
+        }
     }
 }
 
 @Composable
-fun DarkField(
+fun CleanTextField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
@@ -153,30 +150,32 @@ fun DarkField(
     mono: Boolean = false,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(label, fontSize = 11.sp, color = VoxColors.TextSecondary, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(4.dp))
+        if (label.isNotBlank()) {
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VoxColors.Text)
+            Spacer(Modifier.height(6.dp))
+        }
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             placeholder = if (placeholder.isNotBlank()) {
-                { Text(placeholder, color = VoxColors.TextMuted, fontSize = 12.sp) }
+                { Text(placeholder, color = VoxColors.Muted, fontSize = 14.sp) }
             } else null,
             singleLine = singleLine,
             minLines = minLines,
             textStyle = TextStyle(
-                color = VoxColors.TextPrimary,
-                fontSize = if (mono) 11.5.sp else 13.sp,
+                color = VoxColors.Text,
+                fontSize = if (mono) 12.5.sp else 15.sp,
                 fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
-                lineHeight = if (mono) 16.sp else 18.sp,
+                lineHeight = if (mono) 18.sp else 21.sp,
             ),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = VoxColors.Input,
-                unfocusedContainerColor = VoxColors.Input,
-                focusedBorderColor = VoxColors.Amber,
-                unfocusedBorderColor = VoxColors.Border,
-                cursorColor = VoxColors.Amber,
+                focusedContainerColor = VoxColors.Soft,
+                unfocusedContainerColor = VoxColors.Soft,
+                focusedBorderColor = VoxColors.Primary,
+                unfocusedBorderColor = Color.Transparent,
+                cursorColor = VoxColors.Primary,
             ),
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -192,43 +191,32 @@ fun WaveformBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(VoxColors.Input)
-            .border(1.dp, VoxColors.Border, RoundedCornerShape(6.dp))
+            .height(28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(VoxColors.Soft)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
-                    if (size.width > 0) {
-                        onSeek((offset.x / size.width).coerceIn(0f, 1f))
-                    }
+                    if (size.width > 0) onSeek((offset.x / size.width).coerceIn(0f, 1f))
                 }
             },
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 4.dp, vertical = 4.dp)) {
-            val count = if (peaks.isNotEmpty()) peaks.size else 64
+        Canvas(modifier = Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 6.dp, vertical = 4.dp)) {
+            val count = if (peaks.isNotEmpty()) peaks.size else 56
             val gap = 2.dp.toPx()
-            val barW = ((size.width - gap * (count - 1)) / count).coerceAtLeast(1.5f)
+            val barW = ((size.width - gap * (count - 1)) / count).coerceAtLeast(1.8f)
             val mid = size.height / 2f
             for (i in 0 until count) {
-                val p = if (peaks.isNotEmpty()) peaks[i] else (0.12f + 0.06f * sin(i * 0.35)).toFloat()
+                val p = if (peaks.isNotEmpty()) peaks[i] else (0.18f + 0.08f * sin(i * 0.4)).toFloat()
                 val h = (p * size.height).coerceAtLeast(2.dp.toPx())
                 val x = i * (barW + gap)
                 val played = i.toFloat() / count <= progress
-                val color = if (peaks.isEmpty()) Color(0x18F2EDE3)
-                else if (played) VoxColors.Amber else Color(0x40F2EDE3)
+                val color = if (peaks.isEmpty()) Color(0xFFD5DCE6)
+                else if (played) VoxColors.Primary else Color(0xFFCBD5E1)
                 drawRoundRect(
                     color = color,
                     topLeft = Offset(x, mid - h / 2f),
                     size = Size(barW, h),
-                    cornerRadius = CornerRadius(1.dp.toPx()),
-                )
-            }
-            if (peaks.isNotEmpty() && progress > 0f) {
-                val px = (progress * size.width).coerceIn(0f, size.width - 2f)
-                drawRect(
-                    color = Color(0xFFF4C27F),
-                    topLeft = Offset(px, 0f),
-                    size = Size(2.dp.toPx(), size.height),
+                    cornerRadius = CornerRadius(2.dp.toPx()),
                 )
             }
         }
@@ -238,6 +226,6 @@ fun WaveformBar(
 fun formatSec(sec: Float): String {
     val s = sec.coerceAtLeast(0f)
     val mins = (s / 60).toInt()
-    val rem = s - mins * 60
-    return "%02d:%04.1f".format(mins, rem)
+    val rem = (s - mins * 60).toInt()
+    return "%d:%02d".format(mins, rem)
 }

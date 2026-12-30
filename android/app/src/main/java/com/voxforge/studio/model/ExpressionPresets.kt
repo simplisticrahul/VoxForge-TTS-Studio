@@ -215,7 +215,7 @@ object ExpressionCatalog {
         "soothing" to "calm", "peaceful" to "calm", "relaxed" to "calm", "gentle" to "calm",
         "whispering" to "whisper", "hushed" to "whisper", "secret" to "whisper", "asmr" to "whisper",
         "cinematic" to "dramatic", "epic" to "dramatic", "trailer" to "dramatic", "theatrical" to "dramatic",
-        "narrator" to "storyteller", "audiobook" to "storyteller", "narration" to "storyteller",
+        "narrator" to "storyteller", "story" to "storyteller", "audiobook" to "storyteller", "narration" to "storyteller",
         "tense" to "suspenseful", "mystery" to "suspenseful", "mysterious" to "suspenseful", "eerie" to "suspenseful",
         "scared" to "fearful", "terrified" to "fearful", "anxious" to "fearful", "nervous" to "fearful",
         "serious" to "authoritative", "documentary" to "authoritative", "formal" to "authoritative", "confident" to "authoritative",
@@ -226,6 +226,28 @@ object ExpressionCatalog {
         "robot" to "robotic", "ai" to "robotic", "android" to "robotic", "scifi" to "robotic",
         "curious" to "inquisitive", "question" to "inquisitive", "wonder" to "inquisitive",
     )
+
+    /** Clean, human-friendly 12 moods shown in the simple mobile picker. */
+    val SIMPLE_MOODS: List<Pair<String, String>> = listOf(
+        "neutral" to "Normal",
+        "storyteller" to "Story",
+        "happy" to "Happy",
+        "excited" to "Excited",
+        "sad" to "Sad",
+        "angry" to "Angry",
+        "calm" to "Calm",
+        "whisper" to "Whisper",
+        "dramatic" to "Dramatic",
+        "fearful" to "Scared",
+        "authoritative" to "Serious",
+        "tender" to "Warm",
+    )
+
+    fun displayLabel(name: String): String {
+        val resolved = resolve(name).first.name
+        return SIMPLE_MOODS.firstOrNull { it.first == resolved }?.second
+            ?: resolve(name).first.label
+    }
 
     val PITCH_CONTOURS = listOf(
         "auto", "flat", "rising", "falling", "question", "exclamation",
@@ -243,6 +265,6 @@ object ExpressionCatalog {
         val compact = key.replace("_", "")
         BY_NAME[compact]?.let { return it to null }
         ALIASES[compact]?.let { return BY_NAME.getValue(it) to null }
-        return BY_NAME.getValue("neutral") to "Unknown expression '$name', defaulted to 'neutral'."
+        return BY_NAME.getValue("neutral") to "Unknown mood '$name', used Normal."
     }
 }

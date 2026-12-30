@@ -3,156 +3,103 @@ package com.voxforge.studio.model
 object LlmPromptBuilder {
     fun build(
         topic: String,
-        style: String = "cinematic audiobook",
-        language: String = "en-US",
+        style: String = "Story",
+        length: String = "Short (20–30 sec)",
+        language: String = "English",
         speakers: Int = 2,
-        engine: String = "android_tts",
-        includeAmbience: Boolean = true,
     ): String {
-        val exprList = ExpressionCatalog.PRESETS.joinToString("\n") { "- `${it.name}`: ${it.description}" }
-        val topicLine = if (topic.isBlank()) "[INSERT YOUR STORY, TOPIC, OR SCRIPT HERE]" else topic.trim()
+        val idea = if (topic.isBlank()) "[WRITE YOUR IDEA HERE]" else topic.trim()
+        val lineCount = when {
+            length.startsWith("Long") -> "8 to 12"
+            length.startsWith("Medium") -> "5 to 7"
+            else -> "3 to 5"
+        }
         return """
-You are an audio director and voice-acting coach creating a **VoxForge Narration JSON** script.
-Return **ONLY valid JSON** (no commentary before or after).
+Write a $style script in $language with $speakers voice(s) and $lineCount short spoken lines.
+Reply with ONLY valid JSON in this exact simple format (no extra text):
 
-### Target
-- Style: $style
-- Language: $language
-- Speakers: $speakers
-- Engine: `$engine` (supports `android_tts`, `openai`, `elevenlabs`, `azure`, `google`, `voxforge_server`, `custom_http`)
-- Ambience: ${if (includeAmbience) "Choose one of `warm_room`, `rain`, `vinyl`, `cinematic_drone`, `wind`, `cafe_hum`, or `none`." else "Set `none`."}
-
-### Expression Presets (works on ANY voice!)
-$exprList
-
-### Controls per Segment
-- `expression`: preset name from above
-- `intensity`: `0.0` to `1.5` (default `0.9`)
-- `pitch_shift_semitones`: `-12.0` to `+12.0` (subtle shifts like `-1.5` to `+2.0` sound natural)
-- `pitch_contour`: ${ExpressionCatalog.PITCH_CONTOURS.joinToString(", ")}
-- `speed`: `0.5` to `2.0` (e.g. `0.88` dramatic, `1.15` urgent)
-- `pause_before_ms` / `pause_after_ms`: milliseconds of silence
-- `vocal_cue`: ${ExpressionCatalog.VOCAL_CUES.joinToString(", ")} (`cue_position`: `before` or `after`)
-- Inline text tags: `[pause:400]` inserts silence; `*word*` adds subtle emphasis
-- `effects`: `{ "reverb": "room|hall|cathedral|dry|studio|radio", "whisper": false, "telephone": false, "radio": false, "pan": -1.0..1.0 }`
-
-### Required JSON Shape
-```json
 {
-  "schema_version": "1.0",
-  "title": "Short Title",
-  "language": "$language",
-  "defaults": { "engine": "$engine", "voice": "auto", "pause_after_ms": 420 },
-  "cast": {
-    "narrator": { "name": "Narrator", "engine": "$engine", "voice": "auto", "base_pitch_shift": -0.4, "base_speed": 0.96, "default_pan": 0.0 }
-  },
-  "ambience": { "preset": "${if (includeAmbience) "rain" else "none"}", "volume_db": -25, "ducking_db": -7 },
-  "mastering": { "sample_rate": 24000, "channels": 2, "true_peak_db": -1.0, "generate_subtitles": true },
-  "segments": [
-    {
-      "id": "seg_001",
-      "speaker": "narrator",
-      "text": "Spoken line with natural rhythm.",
-      "expression": "dramatic",
-      "intensity": 0.95,
-      "pitch_shift_semitones": -0.5,
-      "pitch_contour": "dramatic_arc",
-      "speed": 0.92,
-      "pause_after_ms": 580,
-      "vocal_cue": "soft_breath",
-      "effects": { "reverb": "room" },
-      "direction": "Open softly with cinematic weight."
-    }
+  "title": "Short title",
+  "background": "none",
+  "lines": [
+    { "voice": "Narrator", "mood": "dramatic", "text": "Your first line here." },
+    { "voice": "Alex", "mood": "happy", "text": "A second line!", "pitch": 1, "speed": 1.05 }
   ]
 }
-```
 
-Topic / Script Request:
-$topicLine
+Rules:
+- "background": none, rain, room, drone, or wind
+- "mood": neutral, story, happy, excited, sad, angry, calm, whisper, dramatic, scared, serious, warm
+- "pitch" (optional): -4 to +4 (negative = deeper, positive = higher)
+- "speed" (optional): 0.8 to 1.25 (default 1.0)
+- "pause" (optional): silence after line in ms (e.g. 400)
+- "fx" (optional): none, room, hall, phone, radio, or breath
 
-Return ONLY the JSON object.
+Topic: $idea
         """.trimIndent()
     }
 }
 
 object SampleTemplates {
-    data class Template(val id: String, val title: String, val json: String)
+    data class Template(val id: String, val title: String, val subtitle: String, val script: NarrationScript)
 
     val ALL: List<Template> = listOf(
         Template(
-            id = "blackridge",
-            title = "Blackridge Thriller",
-            json = """
-{
-  "schema_version": "1.0",
-  "title": "The Last Signal at Blackridge",
-  "language": "en-US",
-  "defaults": { "engine": "android_tts", "voice": "auto", "pause_after_ms": 460 },
-  "cast": {
-    "narrator": { "name": "Narrator", "engine": "android_tts", "voice": "auto", "base_pitch_shift": -0.6, "base_speed": 0.95, "base_expression": "dramatic", "reverb_preset": "room", "default_pan": 0.0 },
-    "maya": { "name": "Maya", "engine": "android_tts", "voice": "auto", "base_pitch_shift": 1.6, "base_speed": 1.03, "base_expression": "neutral", "reverb_preset": "studio", "default_pan": -0.25 },
-    "radio": { "name": "Shortwave", "engine": "android_tts", "voice": "auto", "base_pitch_shift": -1.4, "base_speed": 1.0, "base_expression": "urgent", "reverb_preset": "radio", "default_pan": 0.35 }
-  },
-  "ambience": { "preset": "rain", "volume_db": -26, "ducking_db": -8 },
-  "mastering": { "sample_rate": 24000, "channels": 2, "true_peak_db": -1.0, "generate_subtitles": true },
-  "segments": [
-    { "id": "seg_001", "speaker": "narrator", "text": "At three fourteen in the morning, the dead relay tower above Blackridge flickered back to life.", "expression": "dramatic", "intensity": 0.95, "pitch_contour": "dramatic_arc", "speed": 0.93, "pause_after_ms": 600, "vocal_cue": "soft_breath", "effects": { "reverb": "hall" } },
-    { "id": "seg_002", "speaker": "maya", "text": "Wait... did you hear that? [pause:420] That frequency was shut down twenty years ago!", "expression": "suspenseful", "intensity": 0.92, "pitch_contour": "question", "speed": 1.0, "pause_after_ms": 400, "vocal_cue": "inhale" },
-    { "id": "seg_003", "speaker": "radio", "text": "Do not answer the beacon. Seal the doors right now.", "expression": "urgent", "intensity": 0.95, "pitch_contour": "tense_rise", "speed": 1.06, "pause_after_ms": 540, "effects": { "radio": true, "grit": 0.28, "pan": 0.38 } },
-    { "id": "seg_004", "speaker": "maya", "text": "Someone is still up there in the storm.", "expression": "whisper", "intensity": 0.95, "speed": 0.92, "pause_after_ms": 620, "vocal_cue": "exhale", "cue_position": "after", "effects": { "whisper": true, "reverb": "dry" } },
-    { "id": "seg_005", "speaker": "narrator", "text": "And far below the ridge, the iron gate began to open... all on its own.", "expression": "dramatic", "intensity": 1.05, "pitch_shift_semitones": -0.8, "pitch_contour": "soothing_fall", "speed": 0.88, "effects": { "reverb": "cathedral" } }
-  ]
-}
-            """.trimIndent(),
+            id = "story",
+            title = "Mystery Story",
+            subtitle = "3 voices + rain",
+            script = NarrationScript(
+                title = "The Late Call",
+                language = "en-US",
+                ambience = AmbienceConfig(preset = "rain", volumeDb = -26f, duckingDb = -8f),
+                cast = mapOf(
+                    "Narrator" to CharacterVoice(name = "Narrator", basePitchShift = -0.8f, baseSpeed = 0.94f, baseExpression = "dramatic"),
+                    "Maya" to CharacterVoice(name = "Maya", basePitchShift = 1.5f, baseSpeed = 1.02f, defaultPan = -0.25f),
+                    "Caller" to CharacterVoice(name = "Caller", basePitchShift = -1.2f, reverbPreset = "radio", defaultPan = 0.30f),
+                ),
+                segments = listOf(
+                    NarrationSegment(id = "l1", speaker = "Narrator", text = "At midnight, the old radio started glowing again.", expression = "dramatic", intensity = 0.9f, pauseAfterMs = 450, vocalCue = "soft_breath"),
+                    NarrationSegment(id = "l2", speaker = "Maya", text = "Wait… did you hear that? Nobody uses this channel.", expression = "suspenseful", intensity = 0.9f, pitchContour = "question", pauseAfterMs = 350),
+                    NarrationSegment(id = "l3", speaker = "Caller", text = "Please, lock the front door right now.", expression = "urgent", intensity = 0.95f, effects = SegmentEffects(radio = true, pan = 0.3f), pauseAfterMs = 450),
+                    NarrationSegment(id = "l4", speaker = "Maya", text = "Someone is outside in the rain.", expression = "whisper", intensity = 0.95f, effects = SegmentEffects(whisper = true, reverb = "dry")),
+                ),
+            ),
         ),
         Template(
-            id = "expressions",
-            title = "Expression Showcase",
-            json = """
-{
-  "schema_version": "1.0",
-  "title": "Single Voice Expression Showcase",
-  "language": "en-US",
-  "defaults": { "engine": "android_tts", "voice": "auto", "pause_after_ms": 480 },
-  "cast": {
-    "actor": { "name": "Single Voice", "engine": "android_tts", "voice": "auto" }
-  },
-  "ambience": { "preset": "none" },
-  "mastering": { "sample_rate": 24000, "channels": 2, "true_peak_db": -1.0, "generate_subtitles": true },
-  "segments": [
-    { "id": "e1", "speaker": "actor", "text": "One voice, transformed completely by JSON expression controls.", "expression": "neutral", "intensity": 0.8 },
-    { "id": "e2", "speaker": "actor", "text": "We actually pulled it off! Every single line sounds alive!", "expression": "excited", "intensity": 1.05 },
-    { "id": "e3", "speaker": "actor", "text": "Lean in close, nobody else is supposed to hear this secret.", "expression": "whisper", "intensity": 1.0, "vocal_cue": "soft_breath" },
-    { "id": "e4", "speaker": "actor", "text": "Across ten thousand years of silence, one signal survived.", "expression": "dramatic", "intensity": 1.05, "pitch_shift_semitones": -0.8 },
-    { "id": "e5", "speaker": "actor", "text": "I waited by the harbor until the last lantern faded away.", "expression": "sad", "intensity": 0.95, "vocal_cue": "sigh", "cue_position": "after" },
-    { "id": "e6", "speaker": "actor", "text": "You had one chance to tell the truth, and you threw it away!", "expression": "angry", "intensity": 1.05 },
-    { "id": "e7", "speaker": "actor", "text": "Please tell me you locked that door before coming inside?", "expression": "fearful", "intensity": 0.95, "pitch_contour": "question" }
-  ]
-}
-            """.trimIndent(),
+            id = "moods",
+            title = "Mood Demo",
+            subtitle = "5 emotions, 1 voice",
+            script = NarrationScript(
+                title = "One Voice, Five Moods",
+                language = "en-US",
+                ambience = AmbienceConfig(preset = "none"),
+                segments = listOf(
+                    NarrationSegment(id = "m1", speaker = "Narrator", text = "Hey! We actually did it, everything works!", expression = "excited", intensity = 1.0f, pauseAfterMs = 450),
+                    NarrationSegment(id = "m2", speaker = "Narrator", text = "Lean in close, this is a quiet secret.", expression = "whisper", intensity = 1.0f, effects = SegmentEffects(whisper = true), pauseAfterMs = 450),
+                    NarrationSegment(id = "m3", speaker = "Narrator", text = "In the quiet darkness, only one light remained.", expression = "dramatic", intensity = 1.0f, pitchShiftSemitones = -0.8f, pauseAfterMs = 450),
+                    NarrationSegment(id = "m4", speaker = "Narrator", text = "I waited all evening, and nobody came back.", expression = "sad", intensity = 0.95f, vocalCue = "sigh", cuePosition = "after", pauseAfterMs = 450),
+                    NarrationSegment(id = "m5", speaker = "Narrator", text = "You promised to tell me the truth!", expression = "angry", intensity = 1.0f),
+                ),
+            ),
         ),
         Template(
-            id = "hindi_mix",
-            title = "English + Hindi",
-            json = """
-{
-  "schema_version": "1.0",
-  "title": "Echoes Across Worlds",
-  "language": "en-IN",
-  "defaults": { "engine": "android_tts", "voice": "auto", "pause_after_ms": 500 },
-  "cast": {
-    "guide": { "name": "Guide", "engine": "android_tts", "voice": "auto", "language": "en-IN", "base_expression": "storyteller" },
-    "meera": { "name": "Meera", "engine": "android_tts", "voice": "auto", "language": "hi-IN", "base_pitch_shift": 1.2, "base_expression": "tender" }
-  },
-  "ambience": { "preset": "cinematic_drone", "volume_db": -26, "ducking_db": -6 },
-  "mastering": { "sample_rate": 24000, "channels": 2, "true_peak_db": -1.0, "generate_subtitles": true },
-  "segments": [
-    { "id": "m1", "speaker": "guide", "text": "Every story carries a different melody in the language it breathes in.", "expression": "storyteller", "intensity": 0.9, "speed": 0.94 },
-    { "id": "m2", "speaker": "meera", "text": "नमस्ते! हर भाषा की अपनी एक खूबसूरती होती है, और आवाज़ से ही कहानी में जान आती है।", "language": "hi-IN", "expression": "tender", "intensity": 0.88, "speed": 0.96 },
-    { "id": "m3", "speaker": "guide", "text": "Together, pitch, speed, and expression turn words into cinema.", "expression": "dramatic", "intensity": 0.95, "speed": 0.92 }
-  ]
-}
-            """.trimIndent(),
+            id = "hindi",
+            title = "Hindi + English",
+            subtitle = "Bilingual calm",
+            script = NarrationScript(
+                title = "Evening Thoughts",
+                language = "en-IN",
+                ambience = AmbienceConfig(preset = "warm_room", volumeDb = -28f, duckingDb = -6f),
+                cast = mapOf(
+                    "Guide" to CharacterVoice(name = "Guide", language = "en-IN", baseExpression = "calm"),
+                    "Meera" to CharacterVoice(name = "Meera", language = "hi-IN", basePitchShift = 1.0f, baseExpression = "tender"),
+                ),
+                segments = listOf(
+                    NarrationSegment(id = "h1", speaker = "Guide", text = "Take one slow breath and let the day settle.", expression = "calm", intensity = 0.9f, speed = 0.94f, pauseAfterMs = 500),
+                    NarrationSegment(id = "h2", speaker = "Meera", text = "नमस्ते। हर नई सुबह एक नई शुरुआत होती है।", language = "hi-IN", expression = "tender", intensity = 0.9f, speed = 0.95f, pauseAfterMs = 500),
+                    NarrationSegment(id = "h3", speaker = "Guide", text = "You are ready for whatever comes next.", expression = "storyteller", intensity = 0.85f),
+                ),
+            ),
         ),
     )
 }

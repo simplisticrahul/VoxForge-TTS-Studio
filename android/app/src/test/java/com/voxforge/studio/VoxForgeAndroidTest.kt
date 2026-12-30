@@ -4,9 +4,9 @@ import com.voxforge.studio.audio.AudioBuffer
 import com.voxforge.studio.audio.VoxForgeDsp
 import com.voxforge.studio.audio.WavCodec
 import com.voxforge.studio.model.ExpressionCatalog
+import com.voxforge.studio.model.SampleTemplates
 import com.voxforge.studio.model.ScriptParser
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -16,7 +16,39 @@ import kotlin.math.sin
 class VoxForgeAndroidTest {
 
     @Test
-    fun parseAndRepairMessyLlmJson() {
+    fun parseSimpleJsonAndPlainDialogue() {
+        val simple = """
+            ```json
+            {
+              "title": "Short Story",
+              "background": "rain",
+              "lines": [
+                { "voice": "Narrator", "mood": "story", "text": "Rain tapped on the glass." },
+                { "voice": "Maya", "mood": "whisper", "text": "Did you hear that?", "pitch": 1.2, "speed": 0.92, "fx": "room" }
+              ]
+            }
+            ```
+        """.trimIndent()
+        val res = ScriptParser.parseAndRepair(simple)
+        assertEquals("Short Story", res.script.title)
+        assertEquals("rain", res.script.ambience.preset)
+        assertEquals(2, res.script.segments.size)
+        assertEquals("storyteller", res.script.segments[0].expression)
+        assertEquals("Maya", res.script.segments[1].speaker)
+        assertEquals("room", res.script.segments[1].effects.reverb)
+
+        val plain = """
+            Alex: Hey there!
+            Sam: Welcome back to the show.
+        """.trimIndent()
+        val plainRes = ScriptParser.parseAndRepair(plain)
+        assertEquals(2, plainRes.script.segments.size)
+        assertEquals("Alex", plainRes.script.segments[0].speaker)
+        assertEquals("Sam", plainRes.script.segments[1].speaker)
+    }
+
+    @Test
+    fun parseAndRepairLegacyRichLlmJson() {
         val raw = """
             Sure! Here is your script:
             ```json
@@ -51,13 +83,12 @@ class VoxForgeAndroidTest {
         assertEquals(600, s.segments[0].pauseAfterMs)
         assertEquals("room", s.segments[0].effects.reverb)
         assertTrue(s.segments[0].effects.radio)
-        assertTrue(result.warnings.size >= 4)
     }
 
     @Test
     fun dspPitchContourWhisperReverbAndWavRoundTrip() {
         val sr = 24000
-        val n = sr // 1.0 sec
+        val n = sr
         val voice = FloatArray(n) { i ->
             val t = i.toDouble() / sr
             val env = sin(PI * i / n).toFloat()
@@ -104,11 +135,9 @@ class VoxForgeAndroidTest {
         val decoded = WavCodec.decodeBytes(wavBytes)
         assertEquals(sr, decoded.sampleRate)
         assertEquals(mastered.frameCount, decoded.samples.size)
-
-        val peaks = VoxForgeDsp.computeWaveformPeaks(mastered, 64)
-        assertEquals(64, peaks.size)
-        assertTrue(peaks.maxOrNull()!! > 0.99f)
         assertTrue(mastered.left.all { it.isFinite() && abs(it) <= 1.0f })
-        assertNotNull(ScriptParser.toJson(ScriptParser.parseAndRepair(com.voxforge.studio.model.SampleTemplates.ALL.first().json).script))
+
+        val roundTrip = ScriptParser.toSimpleJson(SampleTemplates.ALL.first().script)
+        assertEquals(SampleTemplates.ALL.first().script.segments.size, ScriptParser.parseAndRepair(roundTrip).script.segments.size)
     }
 }

@@ -516,6 +516,7 @@ EXPRESSION_ALIASES: dict[str, str] = {
     "theatrical": "dramatic",
     "trailer": "dramatic",
     "narrator": "storyteller",
+    "story": "storyteller",
     "narration": "storyteller",
     "storytelling": "storyteller",
     "audiobook": "storyteller",
