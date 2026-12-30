@@ -1,0 +1,1035 @@
+{
+  "$defs": {
+    "BackgroundAmbience": {
+      "description": "Optional procedural ambience bed or external audio file mixed beneath narration.",
+      "properties": {
+        "preset": {
+          "default": "none",
+          "enum": [
+            "none",
+            "warm_room",
+            "rain",
+            "vinyl",
+            "cinematic_drone",
+            "wind",
+            "cafe_hum"
+          ],
+          "title": "Preset",
+          "type": "string"
+        },
+        "file_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Path"
+        },
+        "volume_db": {
+          "default": -24.0,
+          "maximum": 0.0,
+          "minimum": -48.0,
+          "title": "Volume Db",
+          "type": "number"
+        },
+        "ducking_db": {
+          "default": -6.0,
+          "description": "How much to duck ambience while speech is active.",
+          "maximum": 0.0,
+          "minimum": -24.0,
+          "title": "Ducking Db",
+          "type": "number"
+        },
+        "fade_in_ms": {
+          "default": 800,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Fade In Ms",
+          "type": "integer"
+        },
+        "fade_out_ms": {
+          "default": 1500,
+          "maximum": 15000,
+          "minimum": 0,
+          "title": "Fade Out Ms",
+          "type": "integer"
+        }
+      },
+      "title": "BackgroundAmbience",
+      "type": "object"
+    },
+    "CharacterVoice": {
+      "description": "Named speaker / character voice definition.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "engine": {
+          "default": "auto",
+          "description": "TTS engine ID (auto, kokoro, edge, espeak, piper, openai, elevenlabs, azure, google, chatterbox, custom_http)",
+          "title": "Engine",
+          "type": "string"
+        },
+        "voice": {
+          "default": "auto",
+          "description": "Engine-specific voice ID (or 'auto' for engine default).",
+          "title": "Voice",
+          "type": "string"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "base_pitch_shift": {
+          "default": 0.0,
+          "maximum": 12.0,
+          "minimum": -12.0,
+          "title": "Base Pitch Shift",
+          "type": "number"
+        },
+        "base_formant_shift": {
+          "default": 0.0,
+          "maximum": 6.0,
+          "minimum": -6.0,
+          "title": "Base Formant Shift",
+          "type": "number"
+        },
+        "base_speed": {
+          "default": 1.0,
+          "maximum": 2.5,
+          "minimum": 0.45,
+          "title": "Base Speed",
+          "type": "number"
+        },
+        "base_expression": {
+          "default": "neutral",
+          "title": "Base Expression",
+          "type": "string"
+        },
+        "eq_profile": {
+          "default": "studio",
+          "title": "Eq Profile",
+          "type": "string"
+        },
+        "reverb_preset": {
+          "default": "studio",
+          "title": "Reverb Preset",
+          "type": "string"
+        },
+        "default_pan": {
+          "default": 0.0,
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "title": "Default Pan",
+          "type": "number"
+        },
+        "engine_params": {
+          "additionalProperties": true,
+          "title": "Engine Params",
+          "type": "object"
+        }
+      },
+      "title": "CharacterVoice",
+      "type": "object"
+    },
+    "EffectsConfig": {
+      "description": "Per-segment acoustic effects applied after TTS synthesis.",
+      "properties": {
+        "reverb": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Acoustic space preset: dry, studio, room, hall, cathedral, outdoor, phone, radio",
+          "title": "Reverb"
+        },
+        "reverb_mix": {
+          "anyOf": [
+            {
+              "maximum": 0.85,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reverb Mix"
+        },
+        "eq": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "EQ curve preset: flat, studio, broadcast, warm, bright, vintage, deep",
+          "title": "Eq"
+        },
+        "warmth": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Warmth"
+        },
+        "brightness": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Brightness"
+        },
+        "breathiness": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Breathiness"
+        },
+        "grit": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grit"
+        },
+        "tremolo": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tremolo"
+        },
+        "whisper": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Whisper"
+        },
+        "telephone": {
+          "default": false,
+          "title": "Telephone",
+          "type": "boolean"
+        },
+        "radio": {
+          "default": false,
+          "title": "Radio",
+          "type": "boolean"
+        },
+        "pan": {
+          "default": 0.0,
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "title": "Pan",
+          "type": "number"
+        }
+      },
+      "title": "EffectsConfig",
+      "type": "object"
+    },
+    "ExpressionOverrides": {
+      "description": "Fine-grained numeric overrides layered over the chosen expression preset.",
+      "properties": {
+        "pitch_shift_semitones": {
+          "anyOf": [
+            {
+              "maximum": 12.0,
+              "minimum": -12.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pitch Shift Semitones"
+        },
+        "formant_shift_semitones": {
+          "anyOf": [
+            {
+              "maximum": 6.0,
+              "minimum": -6.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Formant Shift Semitones"
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "maximum": 2.5,
+              "minimum": 0.45,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed"
+        },
+        "pitch_contour": {
+          "anyOf": [
+            {
+              "enum": [
+                "auto",
+                "flat",
+                "rising",
+                "falling",
+                "question",
+                "exclamation",
+                "wave",
+                "dramatic_arc",
+                "tense_rise",
+                "soothing_fall"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pitch Contour"
+        },
+        "pitch_range_semitones": {
+          "anyOf": [
+            {
+              "maximum": 6.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pitch Range Semitones"
+        },
+        "speed_contour": {
+          "anyOf": [
+            {
+              "enum": [
+                "constant",
+                "accelerate",
+                "decelerate",
+                "dramatic_slow_end"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed Contour"
+        },
+        "volume_db": {
+          "anyOf": [
+            {
+              "maximum": 12.0,
+              "minimum": -24.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Volume Db"
+        },
+        "warmth": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Warmth"
+        },
+        "brightness": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Brightness"
+        },
+        "compression": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Compression"
+        },
+        "breathiness": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Breathiness"
+        },
+        "grit": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grit"
+        },
+        "tremolo": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tremolo"
+        },
+        "whisper": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Whisper"
+        },
+        "reverb": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reverb"
+        },
+        "reverb_mix": {
+          "anyOf": [
+            {
+              "maximum": 0.85,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reverb Mix"
+        }
+      },
+      "title": "ExpressionOverrides",
+      "type": "object"
+    },
+    "MasteringConfig": {
+      "description": "Final mix and broadcast mastering settings.",
+      "properties": {
+        "sample_rate": {
+          "default": 44100,
+          "enum": [
+            24000,
+            44100,
+            48000
+          ],
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "channels": {
+          "default": 2,
+          "enum": [
+            1,
+            2
+          ],
+          "title": "Channels",
+          "type": "integer"
+        },
+        "format": {
+          "default": "wav",
+          "enum": [
+            "wav",
+            "mp3",
+            "flac",
+            "ogg"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "bitrate": {
+          "default": "256k",
+          "enum": [
+            "128k",
+            "192k",
+            "256k",
+            "320k"
+          ],
+          "title": "Bitrate",
+          "type": "string"
+        },
+        "target_lufs": {
+          "default": -16.0,
+          "maximum": -9.0,
+          "minimum": -28.0,
+          "title": "Target Lufs",
+          "type": "number"
+        },
+        "true_peak_db": {
+          "default": -1.0,
+          "maximum": -0.1,
+          "minimum": -6.0,
+          "title": "True Peak Db",
+          "type": "number"
+        },
+        "normalize_loudness": {
+          "default": true,
+          "title": "Normalize Loudness",
+          "type": "boolean"
+        },
+        "trim_segment_silence": {
+          "default": true,
+          "title": "Trim Segment Silence",
+          "type": "boolean"
+        },
+        "crossfade_ms": {
+          "default": 25,
+          "maximum": 500,
+          "minimum": 0,
+          "title": "Crossfade Ms",
+          "type": "integer"
+        },
+        "de_ess": {
+          "default": true,
+          "title": "De Ess",
+          "type": "boolean"
+        },
+        "master_eq": {
+          "default": true,
+          "title": "Master Eq",
+          "type": "boolean"
+        },
+        "generate_subtitles": {
+          "default": true,
+          "title": "Generate Subtitles",
+          "type": "boolean"
+        },
+        "leading_silence_ms": {
+          "default": 180,
+          "maximum": 5000,
+          "minimum": 0,
+          "title": "Leading Silence Ms",
+          "type": "integer"
+        },
+        "trailing_silence_ms": {
+          "default": 420,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Trailing Silence Ms",
+          "type": "integer"
+        }
+      },
+      "title": "MasteringConfig",
+      "type": "object"
+    },
+    "NarrationSegment": {
+      "description": "Single narrated line/beat with full expressive and acoustic direction.",
+      "properties": {
+        "id": {
+          "default": "",
+          "description": "Unique segment identifier.",
+          "title": "Id",
+          "type": "string"
+        },
+        "speaker": {
+          "default": "narrator",
+          "description": "Speaker ID from cast.",
+          "title": "Speaker",
+          "type": "string"
+        },
+        "text": {
+          "description": "Text to narrate.",
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "engine": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engine"
+        },
+        "voice": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Voice"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "expression": {
+          "default": "neutral",
+          "description": "Expression preset: neutral, storyteller, happy, excited, sad, angry, calm, whisper, dramatic, suspenseful, fearful, authoritative, sarcastic, tender, urgent, broadcast, robotic, inquisitive",
+          "title": "Expression",
+          "type": "string"
+        },
+        "intensity": {
+          "default": 0.8,
+          "description": "Strength of expression shaping (0 = neutral, 1.0 = full, 1.5 = exaggerated).",
+          "maximum": 1.5,
+          "minimum": 0.0,
+          "title": "Intensity",
+          "type": "number"
+        },
+        "expression_overrides": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpressionOverrides"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pitch_shift_semitones": {
+          "default": 0.0,
+          "maximum": 12.0,
+          "minimum": -12.0,
+          "title": "Pitch Shift Semitones",
+          "type": "number"
+        },
+        "formant_shift_semitones": {
+          "default": 0.0,
+          "maximum": 6.0,
+          "minimum": -6.0,
+          "title": "Formant Shift Semitones",
+          "type": "number"
+        },
+        "pitch_contour": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "flat",
+            "rising",
+            "falling",
+            "question",
+            "exclamation",
+            "wave",
+            "dramatic_arc",
+            "tense_rise",
+            "soothing_fall"
+          ],
+          "title": "Pitch Contour",
+          "type": "string"
+        },
+        "pitch_range_semitones": {
+          "anyOf": [
+            {
+              "maximum": 6.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pitch Range Semitones"
+        },
+        "speed": {
+          "default": 1.0,
+          "maximum": 2.5,
+          "minimum": 0.45,
+          "title": "Speed",
+          "type": "number"
+        },
+        "speed_contour": {
+          "anyOf": [
+            {
+              "enum": [
+                "constant",
+                "accelerate",
+                "decelerate",
+                "dramatic_slow_end"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed Contour"
+        },
+        "volume_db": {
+          "default": 0.0,
+          "maximum": 12.0,
+          "minimum": -24.0,
+          "title": "Volume Db",
+          "type": "number"
+        },
+        "pause_before_ms": {
+          "default": 0,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Pause Before Ms",
+          "type": "integer"
+        },
+        "pause_after_ms": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pause After Ms"
+        },
+        "crossfade_ms": {
+          "anyOf": [
+            {
+              "maximum": 500,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Crossfade Ms"
+        },
+        "emphasis": {
+          "description": "Words or short phrases to stress subtly via energy/presence shaping.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Emphasis",
+          "type": "array"
+        },
+        "vocal_cue": {
+          "default": "none",
+          "enum": [
+            "none",
+            "inhale",
+            "exhale",
+            "sigh",
+            "gasp",
+            "soft_breath"
+          ],
+          "title": "Vocal Cue",
+          "type": "string"
+        },
+        "cue_position": {
+          "default": "before",
+          "enum": [
+            "before",
+            "after"
+          ],
+          "title": "Cue Position",
+          "type": "string"
+        },
+        "effects": {
+          "$ref": "#/$defs/EffectsConfig"
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Free-form acting direction passed to instruction-capable TTS engines.",
+          "title": "Direction"
+        },
+        "engine_params": {
+          "additionalProperties": true,
+          "title": "Engine Params",
+          "type": "object"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "NarrationSegment",
+      "type": "object"
+    },
+    "SegmentDefaults": {
+      "description": "Global defaults inherited by all segments unless overridden.",
+      "properties": {
+        "engine": {
+          "default": "kokoro",
+          "title": "Engine",
+          "type": "string"
+        },
+        "voice": {
+          "default": "af_heart",
+          "title": "Voice",
+          "type": "string"
+        },
+        "expression": {
+          "default": "neutral",
+          "title": "Expression",
+          "type": "string"
+        },
+        "intensity": {
+          "default": 0.8,
+          "maximum": 1.5,
+          "minimum": 0.0,
+          "title": "Intensity",
+          "type": "number"
+        },
+        "speed": {
+          "default": 1.0,
+          "maximum": 2.5,
+          "minimum": 0.45,
+          "title": "Speed",
+          "type": "number"
+        },
+        "pitch_shift_semitones": {
+          "default": 0.0,
+          "maximum": 12.0,
+          "minimum": -12.0,
+          "title": "Pitch Shift Semitones",
+          "type": "number"
+        },
+        "formant_shift_semitones": {
+          "default": 0.0,
+          "maximum": 6.0,
+          "minimum": -6.0,
+          "title": "Formant Shift Semitones",
+          "type": "number"
+        },
+        "pause_after_ms": {
+          "default": 350,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Pause After Ms",
+          "type": "integer"
+        }
+      },
+      "title": "SegmentDefaults",
+      "type": "object"
+    }
+  },
+  "description": "Complete JSON narration specification generated by any LLM or user.",
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "title": {
+      "default": "Untitled Narration",
+      "title": "Title",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "language": {
+      "default": "en-US",
+      "title": "Language",
+      "type": "string"
+    },
+    "defaults": {
+      "$ref": "#/$defs/SegmentDefaults"
+    },
+    "cast": {
+      "additionalProperties": {
+        "$ref": "#/$defs/CharacterVoice"
+      },
+      "title": "Cast",
+      "type": "object"
+    },
+    "ambience": {
+      "$ref": "#/$defs/BackgroundAmbience"
+    },
+    "mastering": {
+      "$ref": "#/$defs/MasteringConfig"
+    },
+    "segments": {
+      "items": {
+        "$ref": "#/$defs/NarrationSegment"
+      },
+      "minItems": 1,
+      "title": "Segments",
+      "type": "array"
+    },
+    "metadata": {
+      "additionalProperties": true,
+      "title": "Metadata",
+      "type": "object"
+    }
+  },
+  "required": [
+    "segments"
+  ],
+  "title": "NarrationScript",
+  "type": "object"
+}
