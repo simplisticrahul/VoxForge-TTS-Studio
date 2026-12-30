@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0",
+  "title": "Late Night Tech Podcast",
+  "description": "Natural two-host stereo podcast conversation with crisp broadcast polish, subtle warm room tone, lively cadence variation, and left/right host panning.",
+  "language": "en-US",
+  "defaults": {
+    "engine": "kokoro",
+    "voice": "af_bella",
+    "expression": "broadcast",
+    "intensity": 0.85,
+    "pause_after_ms": 260
+  },
+  "cast": {
+    "elena": {
+      "name": "Elena (Host)",
+      "engine": "kokoro",
+      "voice": "af_bella",
+      "base_speed": 1.03,
+      "base_expression": "broadcast",
+      "eq_profile": "broadcast",
+      "reverb_preset": "dry",
+      "default_pan": -0.32
+    },
+    "marcus": {
+      "name": "Marcus (Co-host)",
+      "engine": "kokoro",
+      "voice": "am_michael",
+      "base_pitch_shift": -0.4,
+      "base_speed": 1.0,
+      "base_expression": "broadcast",
+      "eq_profile": "broadcast",
+      "reverb_preset": "dry",
+      "default_pan": 0.32
+    }
+  },
+  "ambience": {
+    "preset": "warm_room",
+    "volume_db": -30.0,
+    "ducking_db": -4.0
+  },
+  "mastering": {
+    "sample_rate": 44100,
+    "channels": 2,
+    "format": "wav",
+    "target_lufs": -16.0,
+    "generate_subtitles": true
+  },
+  "segments": [
+    {
+      "id": "pod_001",
+      "speaker": "elena",
+      "text": "Welcome back! Tonight we are testing something wild: directing voice actors entirely with a single JSON prompt.",
+      "expression": "happy",
+      "intensity": 0.88,
+      "pitch_contour": "wave",
+      "pause_after_ms": 240
+    },
+    {
+      "id": "pod_002",
+      "speaker": "marcus",
+      "text": "Wait, hold on. You mean I can drop a script from any AI right into this, and suddenly control pitch, tempo, whisper, and room tone line by line?",
+      "expression": "inquisitive",
+      "intensity": 0.9,
+      "pitch_contour": "question",
+      "speed": 1.04,
+      "pause_after_ms": 280
+    },
+    {
+      "id": "pod_003",
+      "speaker": "elena",
+      "text": "Exactly! Oh, and my favorite part — you can even blend two neural voices together like a sound mixer.",
+      "expression": "excited",
+      "intensity": 0.82,
+      "pause_after_ms": 260
+    },
+    {
+      "id": "pod_004",
+      "speaker": "marcus",
+      "text": "Okay, honestly? That changes the entire game for creators.",
+      "expression": "sarcastic",
+      "intensity": 0.55,
+      "pitch_contour": "dramatic_arc",
+      "pause_after_ms": 380
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "title": "Echoes Across Worlds (English + Hindi)",
+  "description": "Multilingual narration combining English and Hindi Kokoro-82M neural voices with atmospheric drone ambience and expressive pacing.",
+  "language": "en-US",
+  "defaults": {
+    "engine": "kokoro",
+    "voice": "af_aoede",
+    "expression": "storyteller",
+    "intensity": 0.88,
+    "pause_after_ms": 500
+  },
+  "cast": {
+    "guide": {
+      "name": "Story Guide",
+      "engine": "kokoro",
+      "voice": "bm_fable",
+      "language": "en-GB",
+      "eq_profile": "studio",
+      "reverb_preset": "room"
+    },
+    "meera": {
+      "name": "Meera (Hindi)",
+      "engine": "kokoro",
+      "voice": "hf_alpha",
+      "language": "hi-IN",
+      "eq_profile": "warm",
+      "reverb_preset": "room"
+    }
+  },
+  "ambience": {
+    "preset": "cinematic_drone",
+    "volume_db": -26.0,
+    "ducking_db": -6.0
+  },
+  "mastering": {
+    "sample_rate": 44100,
+    "channels": 2,
+    "format": "wav",
+    "target_lufs": -16.0,
+    "generate_subtitles": true
+  },
+  "segments": [
+    {
+      "id": "ml_001",
+      "speaker": "guide",
+      "text": "Every story carries a different melody depending on the language it breathes in.",
+      "expression": "storyteller",
+      "intensity": 0.9,
+      "speed": 0.94
+    },
+    {
+      "id": "ml_002",
+      "speaker": "meera",
+      "text": "नमस्ते! हर भाषा की अपनी एक खूबसूरती होती है, और आवाज़ से ही कहानी में जान आती है।",
+      "language": "hi-IN",
+      "expression": "tender",
+      "intensity": 0.85,
+      "speed": 0.96
+    },
+    {
+      "id": "ml_003",
+      "speaker": "guide",
+      "text": "Together, voice, pitch, speed, and silence become cinema for the ears.",
+      "expression": "dramatic",
+      "intensity": 0.92,
+      "speed": 0.92
+    }
+  ]
+}

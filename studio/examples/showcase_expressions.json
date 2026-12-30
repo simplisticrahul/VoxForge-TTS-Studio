@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "title": "Single Voice Expression Showcase",
+  "description": "Demonstrates how VoxForge generates dramatically different expressions, pitch shifts, formant colors, speeds, and textures using the exact same single TTS voice.",
+  "language": "en-US",
+  "defaults": {
+    "engine": "kokoro",
+    "voice": "af_heart",
+    "expression": "neutral",
+    "intensity": 1.0,
+    "speed": 1.0,
+    "pause_after_ms": 520
+  },
+  "cast": {
+    "actor": {
+      "name": "Same Voice (af_heart)",
+      "engine": "kokoro",
+      "voice": "af_heart",
+      "eq_profile": "studio",
+      "reverb_preset": "studio"
+    }
+  },
+  "ambience": {
+    "preset": "none"
+  },
+  "mastering": {
+    "sample_rate": 44100,
+    "channels": 2,
+    "format": "wav",
+    "target_lufs": -16.0,
+    "generate_subtitles": true
+  },
+  "segments": [
+    {
+      "id": "expr_neutral",
+      "speaker": "actor",
+      "text": "One single voice, transformed purely by structured JSON direction.",
+      "expression": "neutral",
+      "intensity": 0.8
+    },
+    {
+      "id": "expr_excited",
+      "speaker": "actor",
+      "text": "We actually pulled it off! Every single line sounds completely alive!",
+      "expression": "excited",
+      "intensity": 1.05,
+      "pitch_shift_semitones": 0.5,
+      "speed": 1.04
+    },
+    {
+      "id": "expr_whisper",
+      "speaker": "actor",
+      "text": "Lean in close, because nobody else is supposed to know this secret.",
+      "expression": "whisper",
+      "intensity": 1.0,
+      "vocal_cue": "soft_breath",
+      "cue_position": "before"
+    },
+    {
+      "id": "expr_dramatic",
+      "speaker": "actor",
+      "text": "Across ten thousand years of silence, only one signal survived.",
+      "expression": "dramatic",
+      "intensity": 1.05,
+      "formant_shift_semitones": -0.7,
+      "pitch_shift_semitones": -0.8
+    },
+    {
+      "id": "expr_sad",
+      "speaker": "actor",
+      "text": "I waited by the harbor until the last lantern faded away.",
+      "expression": "sad",
+      "intensity": 0.95,
+      "vocal_cue": "sigh",
+      "cue_position": "after"
+    },
+    {
+      "id": "expr_angry",
+      "speaker": "actor",
+      "text": "You had one chance to tell the truth, and you threw it away!",
+      "expression": "angry",
+      "intensity": 1.05
+    },
+    {
+      "id": "expr_fearful",
+      "speaker": "actor",
+      "text": "Please tell me you locked that door before coming inside?",
+      "expression": "fearful",
+      "intensity": 0.95,
+      "pitch_contour": "question"
+    }
+  ]
+}
